@@ -1186,3 +1186,127 @@ func TestMaskToken(t *testing.T) {
 		})
 	}
 }
+
+// Ports and trusted proxies
+
+func TestGetTrustedProxiesDeterministic(t *testing.T) {
+	// Only the alphabetically-second server has ranges. The result must not
+	// depend on Go's randomized map iteration order.
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /config/", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"apps":{"http":{"servers":{"srv0":{},"srv1":{"trusted_proxies":{"ranges":["10.0.0.0/8"]}}}}}}`))
+	})
+	c := testClient(t, mux)
+
+	got, err := c.GetTrustedProxies()
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(got.Ranges) != 1 || got.Ranges[0] != "10.0.0.0/8" {
+		t.Errorf("Ranges = %v, want [10.0.0.0/8]", got.Ranges)
+	}
+}
+
+func TestSetPortsPreservesListenAddresses(t *testing.T) {
+	var patched []capturedRequest
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /config/", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"apps":{"http":{"http_port":80,"https_port":443,"servers":{"srv0":{"listen":["127.0.0.1:443"]},"srv1":{"listen":[":80"]}}}}}`))
+	})
+	mux.HandleFunc("DELETE /config/apps/http/http_port", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+	mux.HandleFunc("POST /config/apps/http/https_port", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+	mux.HandleFunc("GET /config/apps/http/servers", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"srv0":{"listen":["127.0.0.1:443"]},"srv1":{"listen":[":80"]}}`))
+	})
+	mux.HandleFunc("GET /config/apps/http/servers/srv0/listen", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`["127.0.0.1:443"]`))
+	})
+	mux.HandleFunc("GET /config/apps/http/servers/srv1/listen", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`[":80"]`))
+	})
+	mux.HandleFunc("PATCH /config/apps/http/servers/srv0/listen", func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		patched = append(patched, capturedRequest{method: r.Method, path: r.URL.Path, body: body})
+		w.WriteHeader(http.StatusOK)
+	})
+	mux.HandleFunc("PATCH /config/apps/http/servers/srv1/listen", func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		patched = append(patched, capturedRequest{method: r.Method, path: r.URL.Path, body: body})
+		w.WriteHeader(http.StatusOK)
+	})
+
+	c := testClient(t, mux)
+	err := c.SetPorts(&Ports{HTTPPort: 80, HTTPSPort: 8443})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if len(patched) != 1 {
+		t.Fatalf("expected exactly 1 listen patch, got %d: %+v", len(patched), patched)
+	}
+	if !strings.HasSuffix(patched[0].path, "/srv0/listen") {
+		t.Errorf("patched path = %q, want it to target srv0", patched[0].path)
+	}
+	var listen []string
+	if err := json.Unmarshal(patched[0].body, &listen); err != nil {
+		t.Fatalf("patch body invalid JSON: %v", err)
+	}
+	if len(listen) != 1 || listen[0] != "127.0.0.1:8443" {
+		t.Errorf("srv0 listen = %v, want [127.0.0.1:8443]", listen)
+	}
+}
+
+func TestSetPortsReturnsErrorWhenOldPortsUnreadable(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /config/", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+		w.Write([]byte("boom"))
+	})
+	c := testClient(t, mux)
+
+	err := c.SetPorts(&Ports{HTTPPort: 80, HTTPSPort: 8443})
+	if err == nil {
+		t.Fatal("expected error when current ports cannot be read")
+	}
+}
+
+func TestSetPortsNoServersIsNoop(t *testing.T) {
+	var writes []capturedRequest
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /config/", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte("null"))
+	})
+	mux.HandleFunc("GET /config/apps/http/servers", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte("null"))
+	})
+	mux.HandleFunc("/config/", func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		writes = append(writes, capturedRequest{method: r.Method, path: r.URL.Path, body: body})
+		w.WriteHeader(http.StatusOK)
+	})
+
+	c := testClient(t, mux)
+	err := c.SetPorts(&Ports{HTTPPort: 80, HTTPSPort: 8443})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	for _, req := range writes {
+		if strings.Contains(req.path, "/listen") {
+			t.Errorf("unexpected listen write with no servers: %+v", req)
+		}
+	}
+}

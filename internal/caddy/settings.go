@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"sort"
 	"strings"
 )
 
@@ -178,11 +179,17 @@ func (c *Client) GetTrustedProxies() (*TrustedProxies, error) {
 	}
 
 	tp := &TrustedProxies{Ranges: []string{}}
-	for _, srv := range cfg.Apps.HTTP.Servers {
+	names := make([]string, 0, len(cfg.Apps.HTTP.Servers))
+	for name := range cfg.Apps.HTTP.Servers {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		srv := cfg.Apps.HTTP.Servers[name]
 		if srv.TrustedProxies != nil && len(srv.TrustedProxies.Ranges) > 0 {
 			tp.Ranges = srv.TrustedProxies.Ranges
+			break
 		}
-		break
 	}
 
 	return tp, nil
@@ -260,6 +267,11 @@ func (c *Client) GetPorts() (*Ports, error) {
 }
 
 func (c *Client) SetPorts(ports *Ports) error {
+	old, err := c.GetPorts()
+	if err != nil {
+		return fmt.Errorf("reading current ports: %w", err)
+	}
+
 	if ports.HTTPPort == 80 {
 		_ = c.DeleteConfigPath(httpPortPath)
 	} else {
@@ -285,12 +297,31 @@ func (c *Client) SetPorts(ports *Ports) error {
 		return fmt.Errorf("parsing servers for listen update: %w", err)
 	}
 
-	listenAddr := fmt.Sprintf(":%d", ports.HTTPSPort)
-	data, err := json.Marshal([]string{listenAddr})
-	if err != nil {
-		return fmt.Errorf("marshaling listen address: %w", err)
-	}
+	oldSuffix := fmt.Sprintf(":%d", old.HTTPSPort)
+	newSuffix := fmt.Sprintf(":%d", ports.HTTPSPort)
 	for name := range servers {
+		lraw, err := c.GetConfigPath(serverListenPath(name))
+		if err != nil {
+			continue
+		}
+		var listen []string
+		if json.Unmarshal(lraw, &listen) != nil {
+			continue
+		}
+		changed := false
+		for i, addr := range listen {
+			if strings.HasSuffix(addr, oldSuffix) {
+				listen[i] = strings.TrimSuffix(addr, oldSuffix) + newSuffix
+				changed = true
+			}
+		}
+		if !changed {
+			continue
+		}
+		data, err := json.Marshal(listen)
+		if err != nil {
+			return fmt.Errorf("marshaling listen for %s: %w", name, err)
+		}
 		if err := c.PatchConfigPath(serverListenPath(name), data); err != nil {
 			return fmt.Errorf("updating listen for server %s: %w", name, err)
 		}
