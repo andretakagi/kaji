@@ -677,19 +677,32 @@ func TestOrderedAdds(t *testing.T) {
 // POST /config/.../routes are applied to the in-memory state so that
 // subsequent GET /config/ calls return the updated config.
 type mockCaddyServer struct {
-	mu     sync.Mutex
-	routes []json.RawMessage // ordered list of routes for srv0
+	mu           sync.Mutex
+	routes       []json.RawMessage // ordered list of routes for srv0
+	bootstrapped bool              // whether apps/http/servers/srv0 exists yet
 }
 
 func newMockCaddyServer(initial []json.RawMessage) *mockCaddyServer {
 	out := make([]json.RawMessage, len(initial))
 	copy(out, initial)
-	return &mockCaddyServer{routes: out}
+	return &mockCaddyServer{routes: out, bootstrapped: true}
+}
+
+// newMockCaddyServerNoServer returns a mock with no http server structure at
+// all, matching a fresh Caddy instance with no config loaded. Any write into
+// apps/http/servers/srv0 fails until the server is bootstrapped, mirroring
+// how Caddy's admin API rejects writes into nonexistent parent paths.
+func newMockCaddyServerNoServer() *mockCaddyServer {
+	return &mockCaddyServer{bootstrapped: false}
 }
 
 func (m *mockCaddyServer) buildConfig() json.RawMessage {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if !m.bootstrapped {
+		b, _ := json.Marshal(map[string]any{"apps": map[string]any{}})
+		return b
+	}
 	routes := make([]json.RawMessage, len(m.routes))
 	copy(routes, m.routes)
 	cfg := map[string]any{
@@ -705,6 +718,12 @@ func (m *mockCaddyServer) buildConfig() json.RawMessage {
 	}
 	b, _ := json.Marshal(cfg)
 	return b
+}
+
+func (m *mockCaddyServer) isBootstrapped() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.bootstrapped
 }
 
 func (m *mockCaddyServer) deleteByID(id string) bool {
@@ -775,6 +794,7 @@ func (m *mockCaddyServer) handler() http.Handler {
 
 	mux.HandleFunc("/config/", func(w http.ResponseWriter, r *http.Request) {
 		routesPath := "/config/apps/http/servers/srv0/routes"
+		serverPath := "/config/apps/http/servers/srv0"
 
 		if r.Method == http.MethodGet && r.URL.Path == "/config/" {
 			w.Header().Set("Content-Type", "application/json")
@@ -784,10 +804,30 @@ func (m *mockCaddyServer) handler() http.Handler {
 
 		if r.Method == http.MethodGet && r.URL.Path == routesPath {
 			m.mu.Lock()
+			bootstrapped := m.bootstrapped
 			b, _ := json.Marshal(m.routes)
 			m.mu.Unlock()
 			w.Header().Set("Content-Type", "application/json")
+			if !bootstrapped {
+				w.Write([]byte("null"))
+				return
+			}
 			w.Write(b)
+			return
+		}
+
+		// Bootstrap: creates the server structure, mirroring
+		// SetConfigCascade's POST to the server path.
+		if r.Method == http.MethodPost && r.URL.Path == serverPath {
+			m.mu.Lock()
+			m.bootstrapped = true
+			m.mu.Unlock()
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+
+		if !m.isBootstrapped() {
+			http.Error(w, "config path does not exist", http.StatusInternalServerError)
 			return
 		}
 
@@ -1885,5 +1925,69 @@ func TestSyncDomains_HealsMisorderedSkipRoute(t *testing.T) {
 	ids := mock.routeIDs()
 	if len(ids) == 0 || ids[0] != "kaji_logskip_dom_skiporder" {
 		t.Errorf("route ids = %v, want kaji_logskip_dom_skiporder healed to index 0", ids)
+	}
+}
+
+// TestSyncDomains_BootstrapsServerWhenSkipRouteIsFirstAdd covers the case
+// where the very first write into an empty Caddy instance is a skip route
+// insert rather than a domain add. This happens whenever the only handler in
+// the synced config lives on a subdomain (or path), since "kaji_logskip_"
+// sorts before "kaji_sub_"/"kaji_path_" in orderedAdds. InsertRouteFirst must
+// bootstrap the server the same way AddDomain does, or the PUT into a
+// nonexistent server path fails and the whole sync aborts.
+func TestSyncDomains_BootstrapsServerWhenSkipRouteIsFirstAdd(t *testing.T) {
+	domains := []SyncDomain{
+		{
+			ID:      "dom_parent",
+			Name:    "example.com",
+			Enabled: true,
+			Toggles: DomainToggles{},
+			Rule:    SyncRule{HandlerType: "none"},
+			Subdomains: []SyncSubdomain{
+				{
+					ID:      "sub_with_sink",
+					Name:    "api",
+					Enabled: true,
+					Toggles: DomainToggles{AccessLog: "apisink"},
+					Rule: SyncRule{
+						HandlerType:   "reverse_proxy",
+						HandlerConfig: rpConfig(t, "localhost:4000"),
+						Enabled:       true,
+					},
+				},
+			},
+		},
+	}
+	skipRules := map[string]LogSkipRule{
+		"apisink": {
+			Mode: "basic",
+			Conditions: []SkipConditionEntry{
+				{Type: "path", Value: "/ping"},
+			},
+		},
+	}
+
+	mock := newMockCaddyServerNoServer()
+	cc := newMockCaddyClient(t, mock)
+
+	if _, err := SyncDomains(cc, domains, nil, skipRules, nil); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	ids := mock.routeIDs()
+	skipIdx, subIdx := -1, -1
+	for i, id := range ids {
+		switch id {
+		case "kaji_logskip_sub_with_sink":
+			skipIdx = i
+		case "kaji_sub_with_sink":
+			subIdx = i
+		}
+	}
+	if skipIdx == -1 || subIdx == -1 {
+		t.Fatalf("expected both routes present, got ids %v", ids)
+	}
+	if skipIdx >= subIdx {
+		t.Errorf("skip route index %d, want less than subdomain route index %d (ids: %v)", skipIdx, subIdx, ids)
 	}
 }

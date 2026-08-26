@@ -304,9 +304,11 @@ func (c *Client) DeleteByID(id string) error {
 	return nil
 }
 
-// AddDomain appends a domain to the given server's route list.
-// If the server doesn't exist yet, it bootstraps the minimal structure first.
-func (c *Client) AddDomain(server string, route json.RawMessage) error {
+// ensureServer bootstraps the minimal server structure (listen address and an
+// empty route list) if the given server doesn't exist yet. Caddy's admin API
+// rejects writes into a path whose parents don't exist, so anything that
+// writes into a server's route list must call this first.
+func (c *Client) ensureServer(server string) error {
 	routesPath := serverCaddyRoutesPath(server)
 	if _, err := c.GetConfigPath(routesPath); err != nil {
 		srv := map[string]any{
@@ -317,16 +319,30 @@ func (c *Client) AddDomain(server string, route json.RawMessage) error {
 			return fmt.Errorf("failed to bootstrap http app for server %q: %w", server, err)
 		}
 	}
+	return nil
+}
 
-	if err := c.doRequest(http.MethodPost, c.url()+"/config/"+routesPath, "application/json", route); err != nil {
+// AddDomain appends a domain to the given server's route list.
+// If the server doesn't exist yet, it bootstraps the minimal structure first.
+func (c *Client) AddDomain(server string, route json.RawMessage) error {
+	if err := c.ensureServer(server); err != nil {
+		return err
+	}
+
+	if err := c.doRequest(http.MethodPost, c.url()+"/config/"+serverCaddyRoutesPath(server), "application/json", route); err != nil {
 		return fmt.Errorf("adding domain to %q: %w", server, err)
 	}
 	return nil
 }
 
 // InsertRouteFirst inserts a route at the front of the server's route list so
-// it runs before the terminal domain routes.
+// it runs before the terminal domain routes. If the server doesn't exist yet,
+// it bootstraps the minimal structure first.
 func (c *Client) InsertRouteFirst(server string, route json.RawMessage) error {
+	if err := c.ensureServer(server); err != nil {
+		return err
+	}
+
 	if err := c.doRequest(http.MethodPut, c.url()+"/config/"+serverCaddyRoutesPath(server)+"/0", "application/json", route); err != nil {
 		return fmt.Errorf("inserting route into %q: %w", server, err)
 	}
