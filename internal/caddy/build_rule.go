@@ -309,6 +309,17 @@ func buildReverseProxyHandler(handlerConfig json.RawMessage, advancedHeaders boo
 		}
 	}
 
+	// The first policy only fails over when Caddy marks an upstream unhealthy,
+	// so emit the same passive check v1.7.0 always added for this policy.
+	if _, ok := rp["health_checks"]; !ok && rpCfg.LoadBalancing.Enabled && rpCfg.LoadBalancing.Strategy == "first" {
+		rp["health_checks"] = map[string]any{
+			"passive": map[string]any{
+				"fail_duration": "30s",
+				"max_fails":     3,
+			},
+		}
+	}
+
 	var rpHeaders map[string]any
 	if up := BuildHeaderUp(rpCfg.HeaderUp, advancedHeaders); up != nil {
 		if rpHeaders == nil {

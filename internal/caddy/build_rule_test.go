@@ -278,6 +278,40 @@ func TestBuildRuleDomain_ReverseProxyConfig(t *testing.T) {
 	}
 }
 
+func TestFirstPolicyImplicitPassiveHealthCheck(t *testing.T) {
+	cfg := json.RawMessage(`{"upstream":"localhost:3000","load_balancing":{"enabled":true,"strategy":"first","upstreams":["localhost:3001"]}}`)
+	rp, err := buildReverseProxyHandler(cfg, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hc, ok := rp["health_checks"].(map[string]any)
+	if !ok {
+		t.Fatal("expected implicit health_checks for first policy")
+	}
+	passive, ok := hc["passive"].(map[string]any)
+	if !ok {
+		t.Fatal("expected passive health check")
+	}
+	if passive["fail_duration"] != "30s" {
+		t.Errorf("fail_duration = %v, want 30s", passive["fail_duration"])
+	}
+	if passive["max_fails"] != 3 {
+		t.Errorf("max_fails = %v, want 3", passive["max_fails"])
+	}
+}
+
+func TestFirstPolicyExplicitHealthChecksWin(t *testing.T) {
+	cfg := json.RawMessage(`{"upstream":"localhost:3000","load_balancing":{"enabled":true,"strategy":"first"},"health_checks":{"enabled":true,"passive":{"enabled":true,"fail_duration":"10s"}}}`)
+	rp, err := buildReverseProxyHandler(cfg, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	passive := rp["health_checks"].(map[string]any)["passive"].(map[string]any)
+	if passive["fail_duration"] != "10s" {
+		t.Errorf("explicit fail_duration overridden: got %v", passive["fail_duration"])
+	}
+}
+
 // Error case tests
 
 func TestBuildRuleDomain_EmptyDomainName(t *testing.T) {

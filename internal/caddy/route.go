@@ -421,6 +421,19 @@ func extractIPRanges(raw json.RawMessage) []string {
 	return nil
 }
 
+// isImplicitFirstPassive reports whether a parsed passive health check is
+// exactly the implicit default buildReverseProxyHandler emits for the first
+// policy, so parsing it back does not surface explicit health check config
+// in the UI.
+func isImplicitFirstPassive(strategy, failDuration string, maxFails, unhealthyStatusCount int, unhealthyLatency string, unhealthyRequestCount int) bool {
+	return strategy == "first" &&
+		failDuration == "30s" &&
+		maxFails == 3 &&
+		unhealthyStatusCount == 0 &&
+		unhealthyLatency == "" &&
+		unhealthyRequestCount == 0
+}
+
 func parseHandlers(handlers []json.RawMessage, p *DomainParams) {
 	for _, h := range handlers {
 		var handler struct {
@@ -520,6 +533,9 @@ func parseHandlers(handlers []json.RawMessage, p *DomainParams) {
 				hc := hcRaw.HealthChecks
 				hasActive := hc.Active.URI != "" || hc.Active.Interval != "" || hc.Active.Timeout != "" || hc.Active.Port != 0 || hc.Active.ExpectStatus != 0 || hc.Active.ExpectBody != ""
 				hasPassive := hc.Passive.FailDuration != "" || hc.Passive.MaxFails != 0 || len(hc.Passive.UnhealthyStatus) > 0 || hc.Passive.UnhealthyLatency != "" || hc.Passive.UnhealthyRequestCount != 0
+				if hasPassive && !hasActive && isImplicitFirstPassive(p.Toggles.LoadBalancing.Strategy, hc.Passive.FailDuration, hc.Passive.MaxFails, len(hc.Passive.UnhealthyStatus), hc.Passive.UnhealthyLatency, hc.Passive.UnhealthyRequestCount) {
+					hasPassive = false
+				}
 				if hasActive || hasPassive {
 					var rpCfg ReverseProxyConfig
 					if len(p.HandlerConfig) > 0 {
