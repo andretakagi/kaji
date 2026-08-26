@@ -738,6 +738,36 @@ func (m *mockCaddyServer) appendRoute(route json.RawMessage) {
 	m.routes = append(m.routes, route)
 }
 
+// insertAtIndex mirrors Caddy's PUT-to-array-index behavior: the new route is
+// inserted before the given index, shifting the rest of the array right.
+func (m *mockCaddyServer) insertAtIndex(idx int, route json.RawMessage) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if idx < 0 || idx > len(m.routes) {
+		return false
+	}
+	m.routes = append(m.routes, nil)
+	copy(m.routes[idx+1:], m.routes[idx:])
+	m.routes[idx] = route
+	return true
+}
+
+// routeIDs returns the current route IDs in array order.
+func (m *mockCaddyServer) routeIDs() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	ids := make([]string, 0, len(m.routes))
+	for _, raw := range m.routes {
+		var r struct {
+			ID string `json:"@id"`
+		}
+		if json.Unmarshal(raw, &r) == nil {
+			ids = append(ids, r.ID)
+		}
+	}
+	return ids
+}
+
 // handler returns an http.Handler that speaks enough of the Caddy admin API
 // for SyncDomains to operate against.
 func (m *mockCaddyServer) handler() http.Handler {
@@ -788,6 +818,26 @@ func (m *mockCaddyServer) handler() http.Handler {
 				return
 			}
 			m.appendRoute(json.RawMessage(body))
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+
+		if r.Method == http.MethodPut && strings.HasPrefix(r.URL.Path, routesPath+"/") {
+			idxStr := strings.TrimPrefix(r.URL.Path, routesPath+"/")
+			var idx int
+			if _, err := fmt.Sscan(idxStr, &idx); err != nil {
+				http.Error(w, "bad index", http.StatusBadRequest)
+				return
+			}
+			body, err := io.ReadAll(r.Body)
+			if err != nil {
+				http.Error(w, "read body", http.StatusInternalServerError)
+				return
+			}
+			if !m.insertAtIndex(idx, json.RawMessage(body)) {
+				http.Error(w, "index out of range", http.StatusBadRequest)
+				return
+			}
 			w.WriteHeader(http.StatusOK)
 			return
 		}
@@ -878,7 +928,7 @@ func TestReadCurrentKajiDomains_EmptyConfig(t *testing.T) {
 	mock := newMockCaddyServer(nil)
 	cc := newMockCaddyClient(t, mock)
 
-	routes, server, err := ReadCurrentKajiDomains(cc)
+	routes, server, _, err := ReadCurrentKajiDomains(cc)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -897,7 +947,7 @@ func TestReadCurrentKajiDomains_IgnoresNonKajiRoutes(t *testing.T) {
 	mock := newMockCaddyServer([]json.RawMessage{nonKaji, kajiOne})
 	cc := newMockCaddyClient(t, mock)
 
-	routes, serverName, err := ReadCurrentKajiDomains(cc)
+	routes, serverName, _, err := ReadCurrentKajiDomains(cc)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -924,7 +974,7 @@ func TestReadCurrentKajiDomains_ReadsMultiple(t *testing.T) {
 	mock := newMockCaddyServer(initial)
 	cc := newMockCaddyClient(t, mock)
 
-	got, _, err := ReadCurrentKajiDomains(cc)
+	got, _, _, err := ReadCurrentKajiDomains(cc)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -953,7 +1003,7 @@ func TestSyncDomains_AddsNewRoute(t *testing.T) {
 		t.Errorf("Deleted = %d, want 0", result.Deleted)
 	}
 
-	got, _, err := ReadCurrentKajiDomains(cc)
+	got, _, _, err := ReadCurrentKajiDomains(cc)
 	if err != nil {
 		t.Fatalf("ReadCurrentKajiDomains: %v", err)
 	}
@@ -975,7 +1025,7 @@ func TestSyncDomains_DeletesOrphanRoute(t *testing.T) {
 		t.Errorf("Deleted = %d, want 1", result.Deleted)
 	}
 
-	got, _, err := ReadCurrentKajiDomains(cc)
+	got, _, _, err := ReadCurrentKajiDomains(cc)
 	if err != nil {
 		t.Fatalf("ReadCurrentKajiDomains: %v", err)
 	}
@@ -1034,7 +1084,7 @@ func TestSyncDomains_MixedAddUpdateDelete(t *testing.T) {
 		t.Errorf("Deleted = %d, want 1", result.Deleted)
 	}
 
-	got, _, err := ReadCurrentKajiDomains(cc)
+	got, _, _, err := ReadCurrentKajiDomains(cc)
 	if err != nil {
 		t.Fatalf("ReadCurrentKajiDomains: %v", err)
 	}
@@ -1094,7 +1144,7 @@ func TestSyncDomains_SkipsDisabledDomainAndRule(t *testing.T) {
 		t.Errorf("Deleted = %d, want 0 (disabled routes must be protected)", result.Deleted)
 	}
 
-	got, _, err := ReadCurrentKajiDomains(cc)
+	got, _, _, err := ReadCurrentKajiDomains(cc)
 	if err != nil {
 		t.Fatalf("ReadCurrentKajiDomains: %v", err)
 	}
@@ -1753,5 +1803,87 @@ func TestCollectDisabledIDs_SkipRoutesProtected(t *testing.T) {
 	}
 	if ids["kaji_logskip_dom_on"] {
 		t.Error("enabled domain skip route should not be in disabled IDs")
+	}
+}
+
+// skipDomainWithHealthzRule builds a single enabled domain whose access log
+// sink has a skip rule on /healthz, plus the matching logSkipRules map.
+func skipDomainWithHealthzRule() ([]SyncDomain, map[string]LogSkipRule) {
+	domains := []SyncDomain{
+		{
+			ID:      "dom_skiporder",
+			Name:    "skiporder.example.com",
+			Enabled: true,
+			Toggles: DomainToggles{AccessLog: "skipapp"},
+			Rule: SyncRule{
+				HandlerType:   "reverse_proxy",
+				HandlerConfig: mustMarshalStatic(ReverseProxyConfig{Upstream: "localhost:3000"}),
+				Enabled:       true,
+			},
+		},
+	}
+	skipRules := map[string]LogSkipRule{
+		"skipapp": {
+			Mode: "basic",
+			Conditions: []SkipConditionEntry{
+				{Type: "path", Value: "/healthz"},
+			},
+		},
+	}
+	return domains, skipRules
+}
+
+func TestSyncDomains_SkipRouteInsertedBeforeDomainRoute(t *testing.T) {
+	mock := newMockCaddyServer(nil)
+	cc := newMockCaddyClient(t, mock)
+
+	domains, skipRules := skipDomainWithHealthzRule()
+
+	if _, err := SyncDomains(cc, domains, nil, skipRules, nil); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	ids := mock.routeIDs()
+	skipIdx, domIdx := -1, -1
+	for i, id := range ids {
+		switch id {
+		case "kaji_logskip_dom_skiporder":
+			skipIdx = i
+		case "kaji_dom_skiporder":
+			domIdx = i
+		}
+	}
+	if skipIdx == -1 || domIdx == -1 {
+		t.Fatalf("expected both routes present, got ids %v", ids)
+	}
+	if skipIdx >= domIdx {
+		t.Errorf("skip route index %d, want less than domain route index %d (ids: %v)", skipIdx, domIdx, ids)
+	}
+}
+
+func TestSyncDomains_HealsMisorderedSkipRoute(t *testing.T) {
+	domains, skipRules := skipDomainWithHealthzRule()
+
+	desired, err := BuildDesiredState(domains, nil, skipRules, nil)
+	if err != nil {
+		t.Fatalf("building desired state: %v", err)
+	}
+
+	// Seed the fake with the domain route first and the skip route appended
+	// after it, i.e. already misordered.
+	initial := []json.RawMessage{
+		desired["kaji_dom_skiporder"],
+		desired["kaji_logskip_dom_skiporder"],
+	}
+	mock := newMockCaddyServer(initial)
+	cc := newMockCaddyClient(t, mock)
+
+	if _, err := SyncDomains(cc, domains, nil, skipRules, nil); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	ids := mock.routeIDs()
+	if len(ids) == 0 || ids[0] != "kaji_logskip_dom_skiporder" {
+		t.Errorf("route ids = %v, want kaji_logskip_dom_skiporder healed to index 0", ids)
 	}
 }

@@ -324,6 +324,15 @@ func (c *Client) AddDomain(server string, route json.RawMessage) error {
 	return nil
 }
 
+// InsertRouteFirst inserts a route at the front of the server's route list so
+// it runs before the terminal domain routes.
+func (c *Client) InsertRouteFirst(server string, route json.RawMessage) error {
+	if err := c.doRequest(http.MethodPut, c.url()+"/config/"+serverCaddyRoutesPath(server)+"/0", "application/json", route); err != nil {
+		return fmt.Errorf("inserting route into %q: %w", server, err)
+	}
+	return nil
+}
+
 // FindDomainServer searches the full config to find which server a domain with
 // the given @id belongs to. Returns the server name.
 func (c *Client) FindDomainServer(id string) (string, error) {

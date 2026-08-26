@@ -401,24 +401,25 @@ func CollectAccessLogState(domains []SyncDomain) (hostnameToSink map[string]stri
 const kajiRoutePrefix = "kaji_"
 
 // ReadCurrentKajiDomains reads all Kaji-managed routes from Caddy's live
-// config. Returns a map of domain ID -> domain JSON and the server name
-// where they were found.
-func ReadCurrentKajiDomains(cc *Client) (map[string]json.RawMessage, string, error) {
+// config. Returns a map of domain ID -> domain JSON, the server name where
+// they were found, and the kaji route IDs in the server's route array order.
+func ReadCurrentKajiDomains(cc *Client) (map[string]json.RawMessage, string, []string, error) {
 	raw, err := cc.GetConfig()
 	if err != nil {
-		return nil, "", fmt.Errorf("reading caddy config: %w", err)
+		return nil, "", nil, fmt.Errorf("reading caddy config: %w", err)
 	}
 	if raw == nil {
-		return make(map[string]json.RawMessage), "", nil
+		return make(map[string]json.RawMessage), "", nil, nil
 	}
 
 	var cfg caddyConfigPartial
 	if err := json.Unmarshal(raw, &cfg); err != nil {
-		return nil, "", fmt.Errorf("parsing caddy config: %w", err)
+		return nil, "", nil, fmt.Errorf("parsing caddy config: %w", err)
 	}
 
 	routes := make(map[string]json.RawMessage)
 	var serverName string
+	var order []string
 	for name, srv := range cfg.Apps.HTTP.Servers {
 		for _, route := range srv.Routes {
 			var r struct {
@@ -430,11 +431,12 @@ func ReadCurrentKajiDomains(cc *Client) (map[string]json.RawMessage, string, err
 			if strings.HasPrefix(r.ID, kajiRoutePrefix) {
 				routes[r.ID] = route
 				serverName = name
+				order = append(order, r.ID)
 			}
 		}
 	}
 
-	return routes, serverName, nil
+	return routes, serverName, order, nil
 }
 
 // SyncDomains orchestrates a full sync: builds desired state from domains,
@@ -445,7 +447,7 @@ func SyncDomains(cc *Client, domains []SyncDomain, resolveIPs func(string) ([]st
 		return nil, fmt.Errorf("building desired state: %w", err)
 	}
 
-	current, serverName, err := ReadCurrentKajiDomains(cc)
+	current, serverName, order, err := ReadCurrentKajiDomains(cc)
 	if err != nil {
 		return nil, fmt.Errorf("reading current state: %w", err)
 	}
@@ -456,6 +458,50 @@ func SyncDomains(cc *Client, domains []SyncDomain, resolveIPs func(string) ([]st
 
 	disabledIDs := CollectDisabledIDs(domains)
 	adds, updates, deletes := DiffDomains(desired, current, disabledIDs)
+
+	const skipPrefix = "kaji_logskip_"
+
+	// Skip routes must precede every terminal kaji route. Any desired skip
+	// route currently positioned after a non-skip route gets deleted and
+	// re-inserted at the front.
+	firstNonSkip := -1
+	for i, id := range order {
+		if !strings.HasPrefix(id, skipPrefix) {
+			firstNonSkip = i
+			break
+		}
+	}
+	if firstNonSkip >= 0 {
+		for i := firstNonSkip + 1; i < len(order); i++ {
+			id := order[i]
+			if !strings.HasPrefix(id, skipPrefix) {
+				continue
+			}
+			route, isDesired := desired[id]
+			if !isDesired {
+				continue
+			}
+			if _, queued := adds[id]; !queued {
+				if r, ok := updates[id]; ok {
+					route = r
+					delete(updates, id)
+				}
+				adds[id] = route
+				deletes = append(deletes, id)
+			}
+		}
+	}
+
+	seen := make(map[string]bool, len(deletes))
+	dedupedDeletes := deletes[:0]
+	for _, id := range deletes {
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		dedupedDeletes = append(dedupedDeletes, id)
+	}
+	deletes = dedupedDeletes
 
 	result := &SyncResult{}
 
@@ -474,8 +520,17 @@ func SyncDomains(cc *Client, domains []SyncDomain, resolveIPs func(string) ([]st
 	}
 
 	for _, route := range orderedAdds(adds) {
-		if err := cc.AddDomain(serverName, route); err != nil {
-			return result, fmt.Errorf("adding domain: %w", err)
+		var r struct {
+			ID string `json:"@id"`
+		}
+		if json.Unmarshal(route, &r) == nil && strings.HasPrefix(r.ID, skipPrefix) {
+			if err := cc.InsertRouteFirst(serverName, route); err != nil {
+				return result, fmt.Errorf("inserting skip route: %w", err)
+			}
+		} else {
+			if err := cc.AddDomain(serverName, route); err != nil {
+				return result, fmt.Errorf("adding domain: %w", err)
+			}
 		}
 		result.Added++
 	}
