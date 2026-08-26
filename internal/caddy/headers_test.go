@@ -910,6 +910,9 @@ func TestRoundTripAdvancedCustomHeadersSurvive(t *testing.T) {
 	if !customKeys["X-Another"] {
 		t.Error("X-Another should be in Custom after round-trip")
 	}
+	if builtinKeys["X-My-Custom"] || builtinKeys["X-Another"] {
+		t.Error("custom headers should not appear in Builtin")
+	}
 }
 
 func TestRoundTripHeaderUpPopulateBuiltin(t *testing.T) {
@@ -995,6 +998,9 @@ func TestRoundTripAdvancedHeaderUpCustomSurvives(t *testing.T) {
 	}
 	if !customKeys["X-Forwarded-Proto"] {
 		t.Error("X-Forwarded-Proto should be in HeaderUp.Custom after round-trip")
+	}
+	if builtinKeys["X-Forwarded-Proto"] {
+		t.Error("X-Forwarded-Proto should not be in HeaderUp.Builtin")
 	}
 }
 
