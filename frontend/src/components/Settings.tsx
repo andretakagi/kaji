@@ -458,10 +458,12 @@ function AdvancedSection({
 			.catch(() => setPortsLoaded(false));
 	}, [caddyRunning]);
 
+	const portsDirty =
+		portsLoaded && (httpPort !== savedPorts.http || httpsPort !== savedPorts.https);
 	const serverDirty =
 		caddyAdminUrl !== initial.caddy_admin_url ||
 		caddyDataDir !== initial.caddy_data_dir ||
-		(portsLoaded && (httpPort !== savedPorts.http || httpsPort !== savedPorts.https));
+		portsDirty;
 	const dirty = serverDirty || proxiesDirty;
 
 	const { saving, feedback, run } = useAsyncAction();
@@ -482,7 +484,7 @@ function AdvancedSection({
 
 				await updateAdvancedSettings({ caddy_admin_url: caddyAdminUrl });
 				await updateCaddyDataDir(caddyDataDir);
-				if (portsLoaded) {
+				if (portsDirty) {
 					await updatePorts({ http_port: httpPort, https_port: httpsPort });
 					setSavedPorts({ http: httpPort, https: httpsPort });
 				}

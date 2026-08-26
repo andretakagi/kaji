@@ -86,14 +86,13 @@ export default function TrustedProxiesSection({
 
 	useEffect(() => {
 		if (!saveRef) return;
-		saveRef.current = () =>
-			new Promise<void>((resolve, reject) => {
-				save(async (v) => {
-					await updateTrustedProxies({ ranges: v.ranges });
-					resolve();
-					return undefined;
-				}).catch(reject);
+		saveRef.current = async () => {
+			const ok = await save(async (v) => {
+				await updateTrustedProxies({ ranges: v.ranges });
+				return undefined;
 			});
+			if (!ok) throw new Error("Failed to save trusted proxies");
+		};
 	}, [save, saveRef]);
 
 	if (!loaded) return null;
