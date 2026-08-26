@@ -559,40 +559,42 @@ func hasSkipConditions(rules LogSkipRule) bool {
 }
 
 func writeSkipLogBlock(b *strings.Builder, rules LogSkipRule) {
-	b.WriteString("\t@logskip {\n")
+	n := 0
+	writeMatcher := func(write func()) {
+		name := fmt.Sprintf("@logskip%d", n)
+		n++
+		b.WriteString("\t" + name + " {\n")
+		write()
+		b.WriteString("\t}\n")
+		b.WriteString("\tlog_skip " + name + "\n")
+	}
 
 	if rules.Mode == "advanced" && len(rules.AdvancedRaw) > 0 {
 		var sets []map[string]json.RawMessage
 		if json.Unmarshal(rules.AdvancedRaw, &sets) == nil {
 			for _, set := range sets {
-				writeAdvancedMatcherLines(b, set)
+				set := set
+				writeMatcher(func() { writeAdvancedMatcherLines(b, set) })
 			}
 		}
-	} else {
-		var paths []string
-		var regexes []string
-		for _, cond := range rules.Conditions {
-			switch cond.Type {
-			case "path":
-				paths = append(paths, cond.Value)
-			case "path_regexp":
-				regexes = append(regexes, cond.Value)
-			case "header":
-				b.WriteString("\t\theader " + cond.Key + " " + cond.Value + "\n")
-			case "remote_ip":
-				b.WriteString("\t\tremote_ip " + cond.Value + "\n")
-			}
-		}
-		if len(paths) > 0 {
-			b.WriteString("\t\tpath " + strings.Join(paths, " ") + "\n")
-		}
-		for _, re := range regexes {
-			b.WriteString("\t\tpath_regexp " + re + "\n")
-		}
+		return
 	}
 
-	b.WriteString("\t}\n")
-	b.WriteString("\tskip_log @logskip\n")
+	for _, cond := range rules.Conditions {
+		cond := cond
+		switch cond.Type {
+		case "path":
+			writeMatcher(func() { b.WriteString("\t\tpath " + cond.Value + "\n") })
+		case "path_regexp":
+			writeMatcher(func() { b.WriteString("\t\tpath_regexp " + cond.Value + "\n") })
+		case "header":
+			writeMatcher(func() { b.WriteString("\t\theader " + cond.Key + " " + cond.Value + "\n") })
+		case "remote_ip":
+			writeMatcher(func() { b.WriteString("\t\tremote_ip " + cond.Value + "\n") })
+		case "client_ip":
+			writeMatcher(func() { b.WriteString("\t\tclient_ip " + cond.Value + "\n") })
+		}
+	}
 }
 
 func writeForwardAuthBlock(b *strings.Builder, cfg *ForwardAuthConfig) {

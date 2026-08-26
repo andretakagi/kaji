@@ -1254,17 +1254,32 @@ func TestGenerateCaddyfileSkipLogBasicMode(t *testing.T) {
 		t.Fatalf("GenerateCaddyfile failed: %v", err)
 	}
 
-	assertContains(t, out, "@logskip {", "logskip named matcher")
-	assertContains(t, out, "path /health /ready", "grouped paths")
+	assertContains(t, out, "@logskip0 {", "logskip0 matcher")
+	assertContains(t, out, "path /health", "path /health condition")
+	assertContains(t, out, "log_skip @logskip0", "log_skip @logskip0 directive")
+
+	assertContains(t, out, "@logskip1 {", "logskip1 matcher")
+	assertContains(t, out, "path /ready", "path /ready condition")
+	assertContains(t, out, "log_skip @logskip1", "log_skip @logskip1 directive")
+
+	assertContains(t, out, "@logskip2 {", "logskip2 matcher")
 	assertContains(t, out, `path_regexp \.(js|css)$`, "path_regexp condition")
+	assertContains(t, out, "log_skip @logskip2", "log_skip @logskip2 directive")
+
+	assertContains(t, out, "@logskip3 {", "logskip3 matcher")
 	assertContains(t, out, "header User-Agent *kube-probe*", "header condition")
+	assertContains(t, out, "log_skip @logskip3", "log_skip @logskip3 directive")
+
+	assertContains(t, out, "@logskip4 {", "logskip4 matcher")
 	assertContains(t, out, "remote_ip 10.0.0.0/8", "remote_ip condition")
-	assertContains(t, out, "skip_log @logskip", "skip_log directive")
+	assertContains(t, out, "log_skip @logskip4", "log_skip @logskip4 directive")
+
+	assertNotContains(t, out, "skip_log", "skip_log directive not used (replaced with log_skip)")
 }
 
 func TestGenerateCaddyfileSkipLogAdvancedMode(t *testing.T) {
 	cfg := buildAccessLogConfig(t, "example.com")
-	advancedRaw := json.RawMessage(`[{"path":["/health","/ready"],"remote_ip":{"ranges":["192.168.1.0/24"]}}]`)
+	advancedRaw := json.RawMessage(`[{"path":["/health","/ready"],"remote_ip":{"ranges":["192.168.1.0/24"]}},{"path":["/metrics"]}]`)
 	skipRules := map[string]LogSkipRule{
 		"kaji_access": {
 			Mode:        "advanced",
@@ -1277,10 +1292,42 @@ func TestGenerateCaddyfileSkipLogAdvancedMode(t *testing.T) {
 		t.Fatalf("GenerateCaddyfile failed: %v", err)
 	}
 
-	assertContains(t, out, "@logskip {", "logskip named matcher")
-	assertContains(t, out, "path /health /ready", "advanced path condition")
-	assertContains(t, out, "remote_ip 192.168.1.0/24", "advanced remote_ip condition")
-	assertContains(t, out, "skip_log @logskip", "skip_log directive")
+	assertContains(t, out, "@logskip0 {", "logskip0 matcher for first advanced set")
+	assertContains(t, out, "path /health /ready", "advanced path condition in set 0")
+	assertContains(t, out, "remote_ip 192.168.1.0/24", "advanced remote_ip condition in set 0")
+	assertContains(t, out, "log_skip @logskip0", "log_skip @logskip0 directive")
+
+	assertContains(t, out, "@logskip1 {", "logskip1 matcher for second advanced set")
+	assertContains(t, out, "path /metrics", "advanced path condition in set 1")
+	assertContains(t, out, "log_skip @logskip1", "log_skip @logskip1 directive")
+
+	assertNotContains(t, out, "skip_log", "skip_log directive not used (replaced with log_skip)")
+}
+
+func TestGenerateCaddyfileSkipLogClientIP(t *testing.T) {
+	cfg := buildAccessLogConfig(t, "example.com")
+	skipRules := map[string]LogSkipRule{
+		"kaji_access": {
+			Mode: "basic",
+			Conditions: []SkipConditionEntry{
+				{Type: "client_ip", Value: "10.0.0.0/8"},
+				{Type: "client_ip", Value: "192.168.0.0/16"},
+			},
+		},
+	}
+
+	out, err := GenerateCaddyfile(cfg, "", skipRules, nil)
+	if err != nil {
+		t.Fatalf("GenerateCaddyfile failed: %v", err)
+	}
+
+	assertContains(t, out, "@logskip0 {", "logskip0 matcher for first client_ip")
+	assertContains(t, out, "client_ip 10.0.0.0/8", "client_ip 10.0.0.0/8 condition")
+	assertContains(t, out, "log_skip @logskip0", "log_skip @logskip0 directive")
+
+	assertContains(t, out, "@logskip1 {", "logskip1 matcher for second client_ip")
+	assertContains(t, out, "client_ip 192.168.0.0/16", "client_ip 192.168.0.0/16 condition")
+	assertContains(t, out, "log_skip @logskip1", "log_skip @logskip1 directive")
 }
 
 func TestGenerateCaddyfileSkipLogNilRules(t *testing.T) {
@@ -1293,6 +1340,7 @@ func TestGenerateCaddyfileSkipLogNilRules(t *testing.T) {
 
 	assertNotContains(t, out, "@logskip", "no logskip matcher when no rules")
 	assertNotContains(t, out, "skip_log", "no skip_log when no rules")
+	assertNotContains(t, out, "log_skip", "no log_skip when no rules")
 }
 
 func TestGenerateCaddyfileSkipLogEmptyConditions(t *testing.T) {
@@ -1310,7 +1358,7 @@ func TestGenerateCaddyfileSkipLogEmptyConditions(t *testing.T) {
 	}
 
 	assertNotContains(t, out, "@logskip", "no logskip matcher when empty conditions")
-	assertNotContains(t, out, "skip_log", "no skip_log when empty conditions")
+	assertNotContains(t, out, "log_skip", "no log_skip when empty conditions")
 }
 
 func TestGenerateCaddyfileSkipLogNoMatchingSink(t *testing.T) {
@@ -1348,16 +1396,16 @@ func TestGenerateCaddyfileSkipLogBeforeLogBlock(t *testing.T) {
 		t.Fatalf("GenerateCaddyfile failed: %v", err)
 	}
 
-	skipIdx := strings.Index(out, "skip_log @logskip")
+	skipIdx := strings.Index(out, "log_skip @logskip0")
 	logIdx := strings.Index(out, "\tlog {")
 	if skipIdx < 0 {
-		t.Fatal("skip_log directive not found")
+		t.Fatal("log_skip directive not found")
 	}
 	if logIdx < 0 {
 		t.Fatal("log block not found")
 	}
 	if skipIdx > logIdx {
-		t.Error("skip_log should appear before the log block")
+		t.Error("log_skip should appear before the log block")
 	}
 }
 
@@ -1379,5 +1427,5 @@ func TestGenerateCaddyfileSkipLogUnsupportedMatcher(t *testing.T) {
 	assertContains(t, out, "path /health", "known path matcher still rendered")
 	assertContains(t, out, "# unsupported matcher: method", "unknown method matcher gets comment")
 	assertContains(t, out, "# unsupported matcher: query", "unknown query matcher gets comment")
-	assertContains(t, out, "skip_log @logskip", "skip_log directive present")
+	assertContains(t, out, "log_skip @logskip0", "log_skip directive present")
 }
