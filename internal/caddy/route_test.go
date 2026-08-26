@@ -2,99 +2,78 @@ package caddy
 
 import (
 	"encoding/json"
+	"regexp"
+	"strings"
 	"testing"
 )
 
-func TestGenerateRouteID(t *testing.T) {
-	cases := []struct {
-		domain string
-		want   string
-	}{
-		{"example.com", "kaji_example_com"},
-		{"my-app.example.com", "kaji_my-app_example_com"},
-		{"foo.bar.baz", "kaji_foo_bar_baz"},
-		{"already_safe", "kaji_already_safe"},
-		{"with spaces", "kaji_with_spaces"},
-		{"special!@#chars", "kaji_special___chars"},
-		{"", "kaji_"},
+// testRouteIDSanitizer mirrors the domain-to-ID sanitization the old
+// BuildDomain used to do internally, kept here only so the large body of
+// pre-existing tests below can derive the same route @id.
+var testRouteIDSanitizer = regexp.MustCompile(`[^a-zA-Z0-9_-]`)
+
+// buildDomainViaRule adapts a legacy DomainParams literal (built around the
+// RouteToggles/Upstream shape most tests in this package still use) into a
+// call to the production route builder, BuildRuleDomain. It exists so this
+// test suite didn't need to be rewritten call site by call site after
+// BuildDomain was deleted.
+func buildDomainViaRule(p DomainParams, forwardAuthCfg *ForwardAuthConfig) (json.RawMessage, error) {
+	handlerType := p.HandlerType
+	if handlerType == "" {
+		handlerType = "reverse_proxy"
 	}
 
-	for _, c := range cases {
-		got := GenerateRouteID(c.domain)
-		if got != c.want {
-			t.Errorf("GenerateRouteID(%q) = %q, want %q", c.domain, got, c.want)
+	handlerConfig := p.HandlerConfig
+	if handlerType == "reverse_proxy" {
+		var rpCfg ReverseProxyConfig
+		if len(handlerConfig) > 0 {
+			if err := json.Unmarshal(handlerConfig, &rpCfg); err != nil {
+				return nil, err
+			}
 		}
-	}
-}
-
-func TestBuildDomainMinimal(t *testing.T) {
-	p := DomainParams{
-		Domain:   "example.com",
-		Upstream: "localhost:8080",
-	}
-	raw, err := BuildDomain(p, nil)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-
-	var route struct {
-		ID       string            `json:"@id"`
-		Match    []map[string]any  `json:"match"`
-		Handle   []json.RawMessage `json:"handle"`
-		Terminal bool              `json:"terminal"`
-	}
-	if err := json.Unmarshal(raw, &route); err != nil {
-		t.Fatalf("invalid JSON: %v", err)
+		if p.Upstream != "" {
+			rpCfg.Upstream = p.Upstream
+		}
+		rpCfg.TLSSkipVerify = p.Toggles.TLSSkipVerify
+		rpCfg.WebSocketPassthru = p.Toggles.WebSocketPassthru
+		rpCfg.LoadBalancing = p.Toggles.LoadBalancing
+		data, err := json.Marshal(rpCfg)
+		if err != nil {
+			return nil, err
+		}
+		handlerConfig = data
 	}
 
-	if route.ID != "kaji_example_com" {
-		t.Errorf("ID = %q, want kaji_example_com", route.ID)
-	}
-	if !route.Terminal {
-		t.Error("terminal should be true")
-	}
-	if len(route.Match) == 0 {
-		t.Fatal("match is empty")
-	}
-	if len(route.Handle) == 0 {
-		t.Fatal("handle is empty")
+	toggles := DomainToggles{
+		ForceHTTPS:         p.Toggles.ForceHTTPS,
+		Compression:        p.Toggles.Compression,
+		Headers:            p.Toggles.Headers,
+		Auth:               p.Toggles.Auth,
+		AccessLog:          p.Toggles.AccessLog,
+		IPFiltering:        p.Toggles.IPFiltering,
+		ErrorPages:         p.Toggles.ErrorPages,
+		RequestBodyMaxSize: p.Toggles.RequestBodyMaxSize,
 	}
 
-	// Only handler should be reverse_proxy
-	var rp struct {
-		Handler   string `json:"handler"`
-		Upstreams []struct {
-			Dial string `json:"dial"`
-		} `json:"upstreams"`
-	}
-	if err := json.Unmarshal(route.Handle[len(route.Handle)-1], &rp); err != nil {
-		t.Fatalf("failed to parse last handler: %v", err)
-	}
-	if rp.Handler != "reverse_proxy" {
-		t.Errorf("last handler = %q, want reverse_proxy", rp.Handler)
-	}
-	if len(rp.Upstreams) != 1 || rp.Upstreams[0].Dial != "localhost:8080" {
-		t.Errorf("upstreams = %v, want [{localhost:8080}]", rp.Upstreams)
-	}
-}
-
-func TestBuildDomainErrorsOnEmptyFields(t *testing.T) {
-	_, err := BuildDomain(DomainParams{Domain: "", Upstream: "localhost:8080"}, nil)
-	if err == nil {
-		t.Error("expected error for empty domain")
+	ruleID := strings.TrimPrefix(p.ID, "kaji_")
+	if ruleID == "" {
+		ruleID = testRouteIDSanitizer.ReplaceAllString(p.Domain, "_")
 	}
 
-	_, err = BuildDomain(DomainParams{Domain: "example.com", Upstream: ""}, nil)
-	if err == nil {
-		t.Error("expected error for empty upstream")
-	}
+	return BuildRuleDomain(p.Domain, RuleBuildParams{
+		RuleID:          ruleID,
+		HandlerType:     handlerType,
+		HandlerConfig:   handlerConfig,
+		AdvancedHeaders: p.AdvancedHeaders,
+		MethodMatch:     p.MethodMatch,
+	}, toggles, p.IPListIPs, p.IPListType, p.Toggles.IPFiltering.Matcher, false, forwardAuthCfg)
 }
 
 func buildAndUnmarshalHandlers(t *testing.T, p DomainParams) []json.RawMessage {
 	t.Helper()
-	raw, err := BuildDomain(p, nil)
+	raw, err := buildDomainViaRule(p, nil)
 	if err != nil {
-		t.Fatalf("BuildDomain failed: %v", err)
+		t.Fatalf("buildDomainViaRule failed: %v", err)
 	}
 	var route struct {
 		Handle []json.RawMessage `json:"handle"`
@@ -746,9 +725,9 @@ func TestParseDomainParamsLoadBalancingCookie(t *testing.T) {
 
 func buildAndParse(t *testing.T, p DomainParams) DomainParams {
 	t.Helper()
-	raw, err := BuildDomain(p, nil)
+	raw, err := buildDomainViaRule(p, nil)
 	if err != nil {
-		t.Fatalf("BuildDomain failed: %v", err)
+		t.Fatalf("buildDomainViaRule failed: %v", err)
 	}
 	result, err := ParseDomainParams(raw)
 	if err != nil {
@@ -1099,51 +1078,10 @@ func TestBuildDomainIPFilteringSkippedWhenEmpty(t *testing.T) {
 	}
 }
 
-func TestParseDomainParamsIPFilteringBlacklist(t *testing.T) {
-	p := DomainParams{
-		Domain:     "example.com",
-		Upstream:   "localhost:8080",
-		IPListIPs:  []string{"10.0.0.1"},
-		IPListType: "blacklist",
-	}
-	raw, err := BuildDomain(p, nil)
-	if err != nil {
-		t.Fatalf("BuildDomain failed: %v", err)
-	}
-	got, err := ParseDomainParams(raw)
-	if err != nil {
-		t.Fatalf("ParseDomainParams failed: %v", err)
-	}
-	if !got.Toggles.IPFiltering.Enabled {
-		t.Error("IPFiltering.Enabled should be true")
-	}
-	if got.Toggles.IPFiltering.Type != "blacklist" {
-		t.Errorf("IPFiltering.Type = %q, want blacklist", got.Toggles.IPFiltering.Type)
-	}
-}
-
-func TestParseDomainParamsIPFilteringWhitelist(t *testing.T) {
-	p := DomainParams{
-		Domain:     "example.com",
-		Upstream:   "localhost:8080",
-		IPListIPs:  []string{"10.0.0.0/8"},
-		IPListType: "whitelist",
-	}
-	raw, err := BuildDomain(p, nil)
-	if err != nil {
-		t.Fatalf("BuildDomain failed: %v", err)
-	}
-	got, err := ParseDomainParams(raw)
-	if err != nil {
-		t.Fatalf("ParseDomainParams failed: %v", err)
-	}
-	if !got.Toggles.IPFiltering.Enabled {
-		t.Error("IPFiltering.Enabled should be true")
-	}
-	if got.Toggles.IPFiltering.Type != "whitelist" {
-		t.Errorf("IPFiltering.Type = %q, want whitelist", got.Toggles.IPFiltering.Type)
-	}
-}
+// TestParseDomainParamsIPFilteringBlacklist and its whitelist counterpart were
+// removed here: TestParseDomainParams_IPFilteringBlacklistDetected and
+// TestParseDomainParams_IPFilteringWhitelistDetected below cover the same
+// ParseDomainParams behavior directly against raw route JSON.
 
 func TestBuildDomainIPFilteringClientIPBlacklist(t *testing.T) {
 	p := DomainParams{
@@ -1276,14 +1214,7 @@ func TestParseIPFilteringClientIP(t *testing.T) {
 			},
 		},
 	}
-	raw, err := BuildDomain(p, nil)
-	if err != nil {
-		t.Fatalf("BuildDomain failed: %v", err)
-	}
-	got, err := ParseDomainParams(raw)
-	if err != nil {
-		t.Fatalf("ParseDomainParams failed: %v", err)
-	}
+	got := buildAndParse(t, p)
 	if !got.Toggles.IPFiltering.Enabled {
 		t.Error("IPFiltering.Enabled should be true")
 	}
@@ -1419,18 +1350,10 @@ func TestParseDomainParamsNoMatchNoHandle(t *testing.T) {
 }
 
 func TestParseDomainParamsNoHeadersEmptyBuiltinCustom(t *testing.T) {
-	route, err := BuildDomain(DomainParams{
+	got := buildAndParse(t, DomainParams{
 		Domain:   "example.com",
 		Upstream: "localhost:3000",
-	}, nil)
-	if err != nil {
-		t.Fatalf("BuildDomain failed: %v", err)
-	}
-
-	got, err := ParseDomainParams(route)
-	if err != nil {
-		t.Fatalf("ParseDomainParams failed: %v", err)
-	}
+	})
 
 	if len(got.Toggles.Headers.Response.Builtin) != 0 {
 		t.Errorf("expected empty Response.Builtin, got %d entries", len(got.Toggles.Headers.Response.Builtin))
@@ -1446,114 +1369,13 @@ func TestParseDomainParamsNoHeadersEmptyBuiltinCustom(t *testing.T) {
 	}
 }
 
-func TestParseDomainParamsCustomResponseHeaders(t *testing.T) {
-	route, err := BuildDomain(DomainParams{
-		Domain:          "example.com",
-		Upstream:        "localhost:3000",
-		AdvancedHeaders: true,
-		Toggles: RouteToggles{
-			Headers: HeadersConfig{
-				Response: ResponseHeaders{
-					Enabled: true,
-					Builtin: []HeaderEntry{
-						{Key: "X-Frame-Options", Value: "SAMEORIGIN", Enabled: true},
-					},
-					Custom: []HeaderEntry{
-						{Key: "X-Custom-One", Value: "hello", Enabled: true},
-						{Key: "X-Custom-Two", Value: "world", Enabled: true},
-					},
-				},
-			},
-		},
-	}, nil)
-	if err != nil {
-		t.Fatalf("BuildDomain failed: %v", err)
-	}
-
-	got, err := ParseDomainParams(route)
-	if err != nil {
-		t.Fatalf("ParseDomainParams failed: %v", err)
-	}
-
-	builtinKeys := map[string]bool{}
-	for _, e := range got.Toggles.Headers.Response.Builtin {
-		builtinKeys[e.Key] = true
-	}
-	customKeys := map[string]bool{}
-	for _, e := range got.Toggles.Headers.Response.Custom {
-		customKeys[e.Key] = true
-	}
-
-	if !builtinKeys["X-Frame-Options"] {
-		t.Error("expected X-Frame-Options in Builtin")
-	}
-	if !customKeys["X-Custom-One"] {
-		t.Error("expected X-Custom-One in Custom")
-	}
-	if !customKeys["X-Custom-Two"] {
-		t.Error("expected X-Custom-Two in Custom")
-	}
-	if builtinKeys["X-Custom-One"] || builtinKeys["X-Custom-Two"] {
-		t.Error("custom headers should not appear in Builtin")
-	}
-}
-
-func TestParseDomainParamsCustomHeaderUp(t *testing.T) {
-	rpCfg, _ := json.Marshal(ReverseProxyConfig{
-		Upstream: "localhost:3000",
-		HeaderUp: HeaderUpConfig{
-			Enabled: true,
-			Builtin: []HeaderEntry{
-				{Key: "Host", Value: "custom.host", Operation: "set", Enabled: true},
-			},
-			Custom: []HeaderEntry{
-				{Key: "X-Forwarded-Proto", Value: "https", Operation: "set", Enabled: true},
-			},
-		},
-	})
-	route, err := BuildDomain(DomainParams{
-		Domain:          "example.com",
-		Upstream:        "localhost:3000",
-		HandlerType:     "reverse_proxy",
-		HandlerConfig:   rpCfg,
-		AdvancedHeaders: true,
-	}, nil)
-	if err != nil {
-		t.Fatalf("BuildDomain failed: %v", err)
-	}
-
-	got, err := ParseDomainParams(route)
-	if err != nil {
-		t.Fatalf("ParseDomainParams failed: %v", err)
-	}
-
-	var parsedRPCfg ReverseProxyConfig
-	if err := json.Unmarshal(got.HandlerConfig, &parsedRPCfg); err != nil {
-		t.Fatalf("failed to parse handler config: %v", err)
-	}
-
-	builtinKeys := map[string]bool{}
-	for _, e := range parsedRPCfg.HeaderUp.Builtin {
-		builtinKeys[e.Key] = true
-	}
-	customKeys := map[string]bool{}
-	for _, e := range parsedRPCfg.HeaderUp.Custom {
-		customKeys[e.Key] = true
-	}
-
-	if !builtinKeys["Host"] {
-		t.Error("expected Host in HeaderUp.Builtin")
-	}
-	if !customKeys["X-Forwarded-Proto"] {
-		t.Error("expected X-Forwarded-Proto in HeaderUp.Custom")
-	}
-	if builtinKeys["X-Forwarded-Proto"] {
-		t.Error("X-Forwarded-Proto should not be in Builtin")
-	}
-}
+// TestParseDomainParamsCustomResponseHeaders and TestParseDomainParamsCustomHeaderUp
+// were removed here: TestRoundTripAdvancedCustomHeadersSurvive and
+// TestRoundTripAdvancedHeaderUpCustomSurvives in headers_test.go cover the same
+// scenarios through the same (now BuildRuleDomain-backed) buildAndParse helper.
 
 func TestParseDomainParamsSecurityPlusCORSCombined(t *testing.T) {
-	route, err := BuildDomain(DomainParams{
+	got := buildAndParse(t, DomainParams{
 		Domain:   "example.com",
 		Upstream: "localhost:3000",
 		Toggles: RouteToggles{
@@ -1566,15 +1388,7 @@ func TestParseDomainParamsSecurityPlusCORSCombined(t *testing.T) {
 				},
 			},
 		},
-	}, nil)
-	if err != nil {
-		t.Fatalf("BuildDomain failed: %v", err)
-	}
-
-	got, err := ParseDomainParams(route)
-	if err != nil {
-		t.Fatalf("ParseDomainParams failed: %v", err)
-	}
+	})
 
 	if !got.Toggles.Headers.Response.Security {
 		t.Error("expected Security to be true")

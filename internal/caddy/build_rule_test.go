@@ -441,3 +441,40 @@ func TestBuildRuleDomain_MalformedStaticResponseConfig(t *testing.T) {
 		t.Errorf("error = %q, want to contain 'parsing static response config'", err.Error())
 	}
 }
+
+func TestBuildRuleDomainEmitsRequestHeaders(t *testing.T) {
+	toggles := DomainToggles{}
+	toggles.Headers.Request.Enabled = true
+	toggles.Headers.Request.XForwardedFor = true
+
+	raw, err := BuildRuleDomain("example.com", RuleBuildParams{
+		RuleID:        "r1",
+		HandlerType:   "static_response",
+		HandlerConfig: json.RawMessage(`{"status_code":"200","body":"ok"}`),
+	}, toggles, nil, "", "", false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var route struct {
+		Handle []map[string]any `json:"handle"`
+	}
+	if err := json.Unmarshal(raw, &route); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, h := range route.Handle {
+		if h["handler"] == "headers" {
+			if req, ok := h["request"].(map[string]any); ok {
+				if set, ok := req["set"].(map[string]any); ok {
+					if _, ok := set["X-Forwarded-For"]; ok {
+						found = true
+					}
+				}
+			}
+		}
+	}
+	if !found {
+		t.Error("request headers handler with X-Forwarded-For not emitted by BuildRuleDomain")
+	}
+}

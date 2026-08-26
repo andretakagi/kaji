@@ -108,8 +108,25 @@ func BuildRuleDomain(domainName string, rule RuleBuildParams, toggles DomainTogg
 		})
 	}
 
-	// Response headers
-	handlers = append(handlers, buildResponseHeaders(toggles.Headers, rule.AdvancedHeaders)...)
+	// Request + response headers, merged into one headers handler when possible
+	reqBlock := buildDomainRequestHeaders(toggles.Headers, rule.AdvancedHeaders)
+	respHandlers := buildResponseHeaders(toggles.Headers, rule.AdvancedHeaders)
+	if reqBlock != nil {
+		merged := false
+		if len(respHandlers) > 0 {
+			if first, ok := respHandlers[0].(map[string]any); ok && first["handler"] == "headers" {
+				first["request"] = reqBlock
+				merged = true
+			}
+		}
+		if !merged {
+			handlers = append(handlers, map[string]any{
+				"handler": "headers",
+				"request": reqBlock,
+			})
+		}
+	}
+	handlers = append(handlers, respHandlers...)
 
 	// Forward auth
 	if toggles.Auth.Mode == "forward" && forwardAuthCfg != nil && forwardAuthCfg.Enabled {

@@ -68,7 +68,7 @@ func buildFullConfig(t *testing.T, routes []json.RawMessage, acmeEmail string, a
 
 func minimalRoute(t *testing.T) json.RawMessage {
 	t.Helper()
-	raw, err := BuildDomain(DomainParams{
+	raw, err := buildDomainViaRule(DomainParams{
 		Domain:   "example.com",
 		Upstream: "localhost:8080",
 	}, nil)
@@ -231,7 +231,7 @@ func TestGenerateCaddyfileMetricsNoPerHost(t *testing.T) {
 // TestGenerateCaddyfileCompression verifies that enable gzip+zstd encoding
 // produces the encode directive.
 func TestGenerateCaddyfileCompression(t *testing.T) {
-	raw, err := BuildDomain(DomainParams{
+	raw, err := buildDomainViaRule(DomainParams{
 		Domain:   "example.com",
 		Upstream: "localhost:8080",
 		Toggles:  RouteToggles{Compression: true},
@@ -252,7 +252,7 @@ func TestGenerateCaddyfileCompression(t *testing.T) {
 // TestGenerateCaddyfileSecurityHeaders verifies that security header
 // directives are written for the SecurityHeaders toggle.
 func TestGenerateCaddyfileSecurityHeaders(t *testing.T) {
-	raw, err := BuildDomain(DomainParams{
+	raw, err := buildDomainViaRule(DomainParams{
 		Domain:   "example.com",
 		Upstream: "localhost:8080",
 		Toggles: RouteToggles{Headers: HeadersConfig{
@@ -279,7 +279,7 @@ func TestGenerateCaddyfileSecurityHeaders(t *testing.T) {
 // TestGenerateCaddyfileCORSWildcard verifies that CORS with no origins
 // produces a wildcard Access-Control-Allow-Origin header block.
 func TestGenerateCaddyfileCORSWildcard(t *testing.T) {
-	raw, err := BuildDomain(DomainParams{
+	raw, err := buildDomainViaRule(DomainParams{
 		Domain:   "example.com",
 		Upstream: "localhost:8080",
 		Toggles: RouteToggles{
@@ -303,7 +303,7 @@ func TestGenerateCaddyfileCORSWildcard(t *testing.T) {
 // TestGenerateCaddyfileCORSSingleOrigin verifies that a single allowed origin
 // is written into the header block.
 func TestGenerateCaddyfileCORSSingleOrigin(t *testing.T) {
-	raw, err := BuildDomain(DomainParams{
+	raw, err := buildDomainViaRule(DomainParams{
 		Domain:   "example.com",
 		Upstream: "localhost:8080",
 		Toggles: RouteToggles{
@@ -328,7 +328,7 @@ func TestGenerateCaddyfileCORSSingleOrigin(t *testing.T) {
 // TestGenerateCaddyfileBasicAuth verifies that basic_auth block is written
 // with username and password hash.
 func TestGenerateCaddyfileBasicAuth(t *testing.T) {
-	raw, err := BuildDomain(DomainParams{
+	raw, err := buildDomainViaRule(DomainParams{
 		Domain:   "example.com",
 		Upstream: "localhost:8080",
 		Toggles: RouteToggles{
@@ -358,7 +358,7 @@ func TestGenerateCaddyfileBasicAuth(t *testing.T) {
 // TestGenerateCaddyfileTLSSkipVerify verifies that TLSSkipVerify produces
 // the transport http block with tls_insecure_skip_verify.
 func TestGenerateCaddyfileTLSSkipVerify(t *testing.T) {
-	raw, err := BuildDomain(DomainParams{
+	raw, err := buildDomainViaRule(DomainParams{
 		Domain:   "example.com",
 		Upstream: "localhost:8443",
 		Toggles:  RouteToggles{TLSSkipVerify: true},
@@ -381,7 +381,7 @@ func TestGenerateCaddyfileTLSSkipVerify(t *testing.T) {
 // TestGenerateCaddyfileWebSocket verifies that WebSocketPassthru produces
 // flush_interval -1 in the reverse_proxy block.
 func TestGenerateCaddyfileWebSocket(t *testing.T) {
-	raw, err := BuildDomain(DomainParams{
+	raw, err := buildDomainViaRule(DomainParams{
 		Domain:   "example.com",
 		Upstream: "localhost:8080",
 		Toggles:  RouteToggles{WebSocketPassthru: true},
@@ -403,7 +403,7 @@ func TestGenerateCaddyfileWebSocket(t *testing.T) {
 // TestGenerateCaddyfileLoadBalancing verifies that load balancing produces
 // the correct lb_policy directive and includes all upstreams.
 func TestGenerateCaddyfileLoadBalancing(t *testing.T) {
-	raw, err := BuildDomain(DomainParams{
+	raw, err := buildDomainViaRule(DomainParams{
 		Domain:   "example.com",
 		Upstream: "localhost:8080",
 		Toggles: RouteToggles{
@@ -433,7 +433,7 @@ func TestGenerateCaddyfileLoadBalancing(t *testing.T) {
 // TestGenerateCaddyfileLoadBalancingFirst verifies that strategy "first"
 // also emits fail_duration and max_fails.
 func TestGenerateCaddyfileLoadBalancingFirst(t *testing.T) {
-	raw, err := BuildDomain(DomainParams{
+	raw, err := buildDomainViaRule(DomainParams{
 		Domain:   "example.com",
 		Upstream: "localhost:8080",
 		Toggles: RouteToggles{
@@ -460,7 +460,7 @@ func TestGenerateCaddyfileLoadBalancingFirst(t *testing.T) {
 }
 
 func TestGenerateCaddyfileLoadBalancingWeighted(t *testing.T) {
-	raw, err := BuildDomain(DomainParams{
+	raw, err := buildDomainViaRule(DomainParams{
 		Domain:   "example.com",
 		Upstream: "localhost:8080",
 		Toggles: RouteToggles{
@@ -486,7 +486,7 @@ func TestGenerateCaddyfileLoadBalancingWeighted(t *testing.T) {
 }
 
 func TestGenerateCaddyfileLoadBalancingWeightedDefaults(t *testing.T) {
-	raw, err := BuildDomain(DomainParams{
+	raw, err := buildDomainViaRule(DomainParams{
 		Domain:   "example.com",
 		Upstream: "localhost:8080",
 		Toggles: RouteToggles{
@@ -511,7 +511,7 @@ func TestGenerateCaddyfileLoadBalancingWeightedDefaults(t *testing.T) {
 }
 
 func TestGenerateCaddyfileLoadBalancingQuery(t *testing.T) {
-	raw, err := BuildDomain(DomainParams{
+	raw, err := buildDomainViaRule(DomainParams{
 		Domain:   "example.com",
 		Upstream: "localhost:8080",
 		Toggles: RouteToggles{
@@ -537,7 +537,7 @@ func TestGenerateCaddyfileLoadBalancingQuery(t *testing.T) {
 }
 
 func TestGenerateCaddyfileLoadBalancingCookie(t *testing.T) {
-	raw, err := BuildDomain(DomainParams{
+	raw, err := buildDomainViaRule(DomainParams{
 		Domain:   "example.com",
 		Upstream: "localhost:8080",
 		Toggles: RouteToggles{
@@ -566,7 +566,7 @@ func TestGenerateCaddyfileLoadBalancingCookie(t *testing.T) {
 // TestGenerateCaddyfileForceHTTPS verifies that ForceHTTPS produces a
 // separate http:// redirect block before the main site block.
 func TestGenerateCaddyfileForceHTTPS(t *testing.T) {
-	raw, err := BuildDomain(DomainParams{
+	raw, err := buildDomainViaRule(DomainParams{
 		Domain:   "example.com",
 		Upstream: "localhost:8080",
 		Toggles:  RouteToggles{ForceHTTPS: true},
@@ -669,7 +669,7 @@ func TestExtractCaddyfileSettingsMetrics(t *testing.T) {
 // TestExtractCaddyfileSettingsDomainCount verifies that multiple routes are
 // counted correctly.
 func TestExtractCaddyfileSettingsDomainCount(t *testing.T) {
-	route2, err := BuildDomain(DomainParams{
+	route2, err := buildDomainViaRule(DomainParams{
 		Domain:   "other.example.com",
 		Upstream: "localhost:9090",
 	}, nil)
@@ -691,7 +691,7 @@ func TestExtractCaddyfileSettingsDomainCount(t *testing.T) {
 // TestExtractCaddyfileSettingsTogglesParsed verifies that route-level toggles
 // do not influence the global settings struct (which only tracks global state).
 func TestExtractCaddyfileSettingsTogglesParsed(t *testing.T) {
-	raw, err := BuildDomain(DomainParams{
+	raw, err := buildDomainViaRule(DomainParams{
 		Domain:   "example.com",
 		Upstream: "localhost:8080",
 		Toggles: RouteToggles{
@@ -896,7 +896,7 @@ func TestGenerateCaddyfileLogFileNoRollSettings(t *testing.T) {
 // TestGenerateCaddyfileCORSMultiOrigin verifies that multiple allowed origins
 // produce per-origin matchers with Vary headers.
 func TestGenerateCaddyfileCORSMultiOrigin(t *testing.T) {
-	raw, err := BuildDomain(DomainParams{
+	raw, err := buildDomainViaRule(DomainParams{
 		Domain:   "example.com",
 		Upstream: "localhost:8080",
 		Toggles: RouteToggles{
@@ -931,14 +931,14 @@ func TestGenerateCaddyfileCORSMultiOrigin(t *testing.T) {
 // TestGenerateCaddyfileMultipleServers verifies that routes from multiple
 // servers all appear in the output in deterministic (alphabetical) order.
 func TestGenerateCaddyfileMultipleServers(t *testing.T) {
-	route1, err := BuildDomain(DomainParams{
+	route1, err := buildDomainViaRule(DomainParams{
 		Domain:   "alpha.example.com",
 		Upstream: "localhost:8001",
 	}, nil)
 	if err != nil {
 		t.Fatalf("BuildDomain failed: %v", err)
 	}
-	route2, err := BuildDomain(DomainParams{
+	route2, err := buildDomainViaRule(DomainParams{
 		Domain:   "beta.example.com",
 		Upstream: "localhost:8002",
 	}, nil)
@@ -974,7 +974,7 @@ func TestGenerateCaddyfileMultipleServers(t *testing.T) {
 // TestGenerateCaddyfileAccessLog verifies that a route with AccessLog set
 // and a kaji_access logger produces a per-site log block with the writer.
 func TestGenerateCaddyfileAccessLog(t *testing.T) {
-	route, err := BuildDomain(DomainParams{
+	route, err := buildDomainViaRule(DomainParams{
 		Domain:   "example.com",
 		Upstream: "localhost:8080",
 	}, nil)
@@ -1032,7 +1032,7 @@ func TestGenerateCaddyfileAccessLog(t *testing.T) {
 }
 
 func TestGenerateCaddyfileCacheControl(t *testing.T) {
-	route, err := BuildDomain(DomainParams{
+	route, err := buildDomainViaRule(DomainParams{
 		Domain:   "example.com",
 		Upstream: "localhost:8080",
 		Toggles: RouteToggles{
@@ -1055,7 +1055,7 @@ func TestGenerateCaddyfileCacheControl(t *testing.T) {
 }
 
 func TestGenerateCaddyfileXRobotsTag(t *testing.T) {
-	route, err := BuildDomain(DomainParams{
+	route, err := buildDomainViaRule(DomainParams{
 		Domain:   "example.com",
 		Upstream: "localhost:8080",
 		Toggles: RouteToggles{
@@ -1087,7 +1087,7 @@ func rpConfigJSON(t *testing.T, cfg ReverseProxyConfig) json.RawMessage {
 }
 
 func TestGenerateCaddyfileHostHeaderUp(t *testing.T) {
-	route, err := BuildDomain(DomainParams{
+	route, err := buildDomainViaRule(DomainParams{
 		Domain:      "example.com",
 		Upstream:    "localhost:8080",
 		HandlerType: "reverse_proxy",
@@ -1114,7 +1114,7 @@ func TestGenerateCaddyfileHostHeaderUp(t *testing.T) {
 }
 
 func TestGenerateCaddyfileAuthorizationHeaderUp(t *testing.T) {
-	route, err := BuildDomain(DomainParams{
+	route, err := buildDomainViaRule(DomainParams{
 		Domain:      "example.com",
 		Upstream:    "localhost:8080",
 		HandlerType: "reverse_proxy",
@@ -1141,7 +1141,7 @@ func TestGenerateCaddyfileAuthorizationHeaderUp(t *testing.T) {
 }
 
 func TestGenerateCaddyfileRequestHeadersForcesBlock(t *testing.T) {
-	route, err := BuildDomain(DomainParams{
+	route, err := buildDomainViaRule(DomainParams{
 		Domain:      "example.com",
 		Upstream:    "localhost:8080",
 		HandlerType: "reverse_proxy",
@@ -1172,7 +1172,7 @@ func TestGenerateCaddyfileRequestHeadersForcesBlock(t *testing.T) {
 }
 
 func TestGenerateCaddyfileNoHeadersNoDirectives(t *testing.T) {
-	route, err := BuildDomain(DomainParams{
+	route, err := buildDomainViaRule(DomainParams{
 		Domain:   "example.com",
 		Upstream: "localhost:8080",
 	}, nil)
@@ -1193,7 +1193,7 @@ func TestGenerateCaddyfileNoHeadersNoDirectives(t *testing.T) {
 
 func buildAccessLogConfig(t *testing.T, domain string) json.RawMessage {
 	t.Helper()
-	route, err := BuildDomain(DomainParams{
+	route, err := buildDomainViaRule(DomainParams{
 		Domain:   domain,
 		Upstream: "localhost:8080",
 	}, nil)
