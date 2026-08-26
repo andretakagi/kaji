@@ -196,17 +196,30 @@ func main() {
 	log.Println("Shutdown complete")
 }
 
+func buildMigrationConfigMap(cfg *config.AppConfig, path string) map[string]any {
+	configMap := make(map[string]any)
+	// Migrations must see the raw on-disk JSON: unmarshaling into the current
+	// struct first drops legacy keys (renamed or removed fields) before the
+	// migration functions can convert them.
+	if raw, err := os.ReadFile(path); err == nil {
+		if json.Unmarshal(raw, &configMap) == nil {
+			return configMap
+		}
+	}
+	data, err := json.Marshal(cfg)
+	if err != nil {
+		return configMap
+	}
+	_ = json.Unmarshal(data, &configMap)
+	return configMap
+}
+
 func runStartupMigration(store *config.ConfigStore, cc *caddy.Client, ver string) {
 	cfg := store.Get()
 
-	configMap := make(map[string]any)
-	data, err := json.Marshal(cfg)
-	if err != nil {
-		log.Printf("Migration: failed to marshal config: %v", err)
-		return
-	}
-	if err := json.Unmarshal(data, &configMap); err != nil {
-		log.Printf("Migration: failed to unmarshal config map: %v", err)
+	configMap := buildMigrationConfigMap(cfg, config.ConfigPath())
+	if len(configMap) == 0 {
+		log.Printf("Migration: config map is empty, skipping")
 		return
 	}
 
@@ -281,7 +294,7 @@ func runStartupMigration(store *config.ConfigStore, cc *caddy.Client, ver string
 
 	cfg = store.Get()
 	syncDomains := export.ToSyncDomains(cfg.Domains)
-	if _, err := caddy.SyncDomains(cc, syncDomains, export.ResolveIPsFromConfig(cfg), nil, &cfg.ForwardAuth); err != nil {
+	if _, err := caddy.SyncDomains(cc, syncDomains, export.ResolveIPsFromConfig(cfg), export.ToSyncSkipRules(cfg.LogSkipRules), &cfg.ForwardAuth); err != nil {
 		log.Printf("Migration: failed to sync domains to Caddy: %v", err)
 	}
 }
