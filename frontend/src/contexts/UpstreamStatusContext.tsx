@@ -1,4 +1,12 @@
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
+import {
+	createContext,
+	type ReactNode,
+	useCallback,
+	useContext,
+	useEffect,
+	useMemo,
+	useState,
+} from "react";
 import { fetchUpstreams, POLL_INTERVAL } from "../api";
 import type { UpstreamStatus } from "../types/api";
 import { useCaddyStatus } from "./CaddyContext";
@@ -7,14 +15,29 @@ type UpstreamState = "healthy" | "unhealthy" | "unknown";
 
 interface UpstreamStatusValue {
 	getUpstreamState: (address: string) => UpstreamState;
+	subscribe: () => () => void;
 }
 
 const UpstreamStatusContext = createContext<UpstreamStatusValue | null>(null);
+
+function sameAddresses(a: Map<string, UpstreamStatus>, b: Map<string, UpstreamStatus>): boolean {
+	if (a.size !== b.size) return false;
+	for (const key of b.keys()) {
+		if (!a.has(key)) return false;
+	}
+	return true;
+}
 
 export function UpstreamStatusProvider({ children }: { children: ReactNode }) {
 	const { caddyRunning } = useCaddyStatus();
 	const [upstreams, setUpstreams] = useState<Map<string, UpstreamStatus>>(new Map());
 	const [loaded, setLoaded] = useState(false);
+	const [subscriberCount, setSubscriberCount] = useState(0);
+
+	const subscribe = useCallback(() => {
+		setSubscriberCount((c) => c + 1);
+		return () => setSubscriberCount((c) => c - 1);
+	}, []);
 
 	useEffect(() => {
 		if (!caddyRunning) {
@@ -22,6 +45,7 @@ export function UpstreamStatusProvider({ children }: { children: ReactNode }) {
 			setLoaded(false);
 			return;
 		}
+		if (subscriberCount === 0) return;
 
 		let active = true;
 		const poll = () => {
@@ -32,12 +56,12 @@ export function UpstreamStatusProvider({ children }: { children: ReactNode }) {
 					for (const u of list) {
 						map.set(u.address, u);
 					}
-					setUpstreams(map);
+					setUpstreams((prev) => (sameAddresses(prev, map) ? prev : map));
 					setLoaded(true);
 				})
 				.catch(() => {
 					if (active) {
-						setUpstreams(new Map());
+						setUpstreams((prev) => (prev.size === 0 ? prev : new Map()));
 						setLoaded(false);
 					}
 				});
@@ -48,7 +72,7 @@ export function UpstreamStatusProvider({ children }: { children: ReactNode }) {
 			active = false;
 			clearInterval(id);
 		};
-	}, [caddyRunning]);
+	}, [caddyRunning, subscriberCount]);
 
 	const getUpstreamState = useCallback(
 		(address: string): UpstreamState => {
@@ -58,15 +82,14 @@ export function UpstreamStatusProvider({ children }: { children: ReactNode }) {
 		[caddyRunning, loaded, upstreams],
 	);
 
-	return (
-		<UpstreamStatusContext.Provider value={{ getUpstreamState }}>
-			{children}
-		</UpstreamStatusContext.Provider>
-	);
+	const value = useMemo(() => ({ getUpstreamState, subscribe }), [getUpstreamState, subscribe]);
+
+	return <UpstreamStatusContext.Provider value={value}>{children}</UpstreamStatusContext.Provider>;
 }
 
 export function useUpstreamStatus(): UpstreamStatusValue {
 	const ctx = useContext(UpstreamStatusContext);
 	if (!ctx) throw new Error("useUpstreamStatus must be used within an UpstreamStatusProvider");
+	useEffect(() => ctx.subscribe(), [ctx]);
 	return ctx;
 }
