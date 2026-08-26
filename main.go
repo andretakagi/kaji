@@ -240,7 +240,7 @@ func runStartupMigration(store *config.ConfigStore, cc *caddy.Client, ver string
 	// Apply migration changes back to the config. RunMigrations mutates
 	// configMap in place (removes disabled_routes, route_settings, converts
 	// disabled routes to domain entries), so we need to unmarshal it back.
-	var migrated config.AppConfig
+	migrated := *config.DefaultConfig()
 	if len(changes) > 0 {
 		migratedData, err := json.Marshal(configMap)
 		if err != nil {
