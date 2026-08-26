@@ -21,6 +21,11 @@ All notable changes to Kaji are documented in this file.
 - Trusted proxies setting. Declare IP ranges trusted to set client identity headers (X-Forwarded-For, X-Forwarded-Proto). Required when behind Cloudflare, a load balancer, or another reverse proxy. Includes presets for Cloudflare and private networks.
 - Client IP matcher for IP filtering. When behind a reverse proxy with trusted proxies configured, IP filtering can match against the real client IP instead of the proxy's IP.
 - Forward auth support. Delegate authentication to an external service (Authelia, Authentik, or custom) before proxying requests. Configure the provider and URL globally in Settings, then enable per domain, subdomain, or path with a three-way auth selector (Off / Basic Auth / Forward Auth). Identity headers from the auth service are forwarded to upstreams automatically based on the selected provider preset.
+- Custom HTTP and HTTPS ports. Change Caddy's listening ports from the Advanced section in Settings.
+- Health checks for reverse proxy upstreams. Configure active checks (URI, interval, timeout, expected status and body) and passive checks (fail duration, max fails, unhealthy status and latency) per reverse proxy.
+- Upstream health indicators. Domain cards show a live status dot for each reverse proxy upstream.
+- Log skip rules. Exclude requests from a sink's access log by path, path regex, header, remote IP, or client IP, with a basic condition builder and an advanced raw matcher mode.
+- Log category toggles on the Default Log card (previously "Caddy System Log"), controlling which Caddy log categories are written.
 
 ### Fixed
 - Log viewer connection indicator stayed stuck on "Reconnecting..." after a transient disconnect on an idle proxy. The stream was actually reconnecting, but the status only cleared when a new log line arrived.
