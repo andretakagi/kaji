@@ -4,7 +4,7 @@ import "fmt"
 
 func init() {
 	migrations = append(migrations, Migration{
-		Before:  "",
+		Before:  "1.8.0",
 		Summary: "Convert basic_auth toggle to auth structure, add forward_auth default",
 		Fn:      migrateForwardAuth,
 	})

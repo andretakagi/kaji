@@ -2,7 +2,7 @@ package export
 
 func init() {
 	migrations = append(migrations, Migration{
-		Before:  "",
+		Before:  "1.8.0",
 		Summary: "Add strip_path_prefix and prepend_path_prefix to reverse proxy configs",
 		Fn:      migratePathRewriting,
 	})

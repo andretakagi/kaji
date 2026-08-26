@@ -4,7 +4,7 @@ import "fmt"
 
 func init() {
 	migrations = append(migrations, Migration{
-		Before:  "",
+		Before:  "1.8.0",
 		Summary: "Rename request_headers to header_up, add header_down and domain request headers",
 		Fn:      migrateHeaderManipulation,
 	})

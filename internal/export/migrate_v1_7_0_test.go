@@ -190,8 +190,8 @@ func TestMigrateV170AppliesLaterMigrations(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RunMigrations: %v", err)
 	}
-	if len(changes) != 1 {
-		t.Errorf("expected 1 change for version 1.7.0 (log_skip_rules), got %d: %v", len(changes), changes)
+	if len(changes) != 2 {
+		t.Errorf("expected 2 changes for version 1.7.0 (forward_auth and log_skip_rules), got %d: %v", len(changes), changes)
 	}
 }
 

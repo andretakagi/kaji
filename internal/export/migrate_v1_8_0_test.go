@@ -173,3 +173,66 @@ func TestMigrateV180_LoadBalancingParams(t *testing.T) {
 		t.Error("expected at least one migration change for configs missing the new fields")
 	}
 }
+
+func TestMigrateV180_MethodMatch(t *testing.T) {
+	config := map[string]any{
+		"domains": []any{
+			map[string]any{
+				"id":   "dom_1",
+				"name": "example.com",
+				"paths": []any{
+					map[string]any{
+						"id": "path_1",
+					},
+					map[string]any{
+						"id":           "path_2",
+						"method_match": []any{"GET", "POST"},
+					},
+				},
+				"subdomains": []any{
+					map[string]any{
+						"id":   "sub_1",
+						"name": "api",
+						"paths": []any{
+							map[string]any{
+								"id": "sub_path_1",
+							},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	changes := migrateMethodMatch(config)
+
+	dom1 := config["domains"].([]any)[0].(map[string]any)
+	path1 := dom1["paths"].([]any)[0].(map[string]any)
+	path2 := dom1["paths"].([]any)[1].(map[string]any)
+
+	if mm, ok := path1["method_match"].([]any); !ok || mm == nil {
+		t.Error("path without method_match should gain empty default")
+	}
+
+	if mm, ok := path2["method_match"].([]any); !ok {
+		t.Error("path with existing method_match should be left alone")
+	} else if len(mm) != 2 {
+		t.Errorf("existing method_match was modified: %v", mm)
+	}
+
+	sub1 := dom1["subdomains"].([]any)[0].(map[string]any)
+	subPath1 := sub1["paths"].([]any)[0].(map[string]any)
+	if mm, ok := subPath1["method_match"].([]any); !ok || mm == nil {
+		t.Error("subdomain path without method_match should gain empty default")
+	}
+
+	hasChange := false
+	for _, c := range changes {
+		if c != "" {
+			hasChange = true
+		}
+	}
+	if !hasChange {
+		t.Error("expected at least one migration change for paths missing method_match")
+	}
+}

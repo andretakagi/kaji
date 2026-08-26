@@ -5,7 +5,7 @@ import "fmt"
 func init() {
 	migrations = append(migrations, Migration{
 		Before:  "1.8.0",
-		Summary: "Add log_skip_rules, error_pages, request_body_max_size, and load balancing policy defaults",
+		Summary: "Add log_skip_rules, error_pages, method_match, request_body_max_size, and load balancing policy defaults",
 		Fn:      migrateV180,
 	})
 }
@@ -16,6 +16,7 @@ func migrateV180(m map[string]any) []string {
 		changes = append(changes, c)
 	}
 	changes = append(changes, migrateErrorPages(m)...)
+	changes = append(changes, migrateMethodMatch(m)...)
 	changes = append(changes, migrateRequestBodyMaxSize(m)...)
 	changes = append(changes, migrateLoadBalancingParams(m)...)
 	return changes
@@ -92,6 +93,44 @@ func migrateLoadBalancingRule(entity map[string]any) []string {
 	}
 	if c := setDefault(lb, "secret", ""); c != "" {
 		changes = append(changes, c)
+	}
+	return changes
+}
+
+func migrateMethodMatch(m map[string]any) []string {
+	var changes []string
+	domains, ok := m["domains"].([]any)
+	if !ok {
+		return changes
+	}
+	setOnPaths := func(parent map[string]any, context string) {
+		paths, ok := parent["paths"].([]any)
+		if !ok {
+			return
+		}
+		for _, pathRaw := range paths {
+			p, ok := pathRaw.(map[string]any)
+			if !ok {
+				continue
+			}
+			if c := setDefault(p, "method_match", []any{}); c != "" {
+				changes = append(changes, c+" on "+context+" path")
+			}
+		}
+	}
+	for _, domRaw := range domains {
+		dom, ok := domRaw.(map[string]any)
+		if !ok {
+			continue
+		}
+		setOnPaths(dom, "domain")
+		if subs, ok := dom["subdomains"].([]any); ok {
+			for _, subRaw := range subs {
+				if sub, ok := subRaw.(map[string]any); ok {
+					setOnPaths(sub, "subdomain")
+				}
+			}
+		}
 	}
 	return changes
 }
