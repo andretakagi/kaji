@@ -558,6 +558,16 @@ func hasSkipConditions(rules LogSkipRule) bool {
 	return len(rules.Conditions) > 0
 }
 
+func hasRealMatcher(content string) bool {
+	for _, line := range strings.Split(content, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if trimmed != "" && !strings.HasPrefix(trimmed, "#") {
+			return true
+		}
+	}
+	return false
+}
+
 func writeSkipLogBlock(b *strings.Builder, rules LogSkipRule) {
 	n := 0
 	writeMatcher := func(write func()) {
@@ -574,7 +584,19 @@ func writeSkipLogBlock(b *strings.Builder, rules LogSkipRule) {
 		if json.Unmarshal(rules.AdvancedRaw, &sets) == nil {
 			for _, set := range sets {
 				set := set
-				writeMatcher(func() { writeAdvancedMatcherLines(b, set) })
+				temp := &strings.Builder{}
+				writeAdvancedMatcherLines(temp, set)
+				content := temp.String()
+				if hasRealMatcher(content) {
+					name := fmt.Sprintf("@logskip%d", n)
+					n++
+					b.WriteString("\t" + name + " {\n")
+					b.WriteString(content)
+					b.WriteString("\t}\n")
+					b.WriteString("\tlog_skip " + name + "\n")
+				} else {
+					b.WriteString(content)
+				}
 			}
 		}
 		return
@@ -667,8 +689,18 @@ func writeAdvancedMatcherLines(b *strings.Builder, set map[string]json.RawMessag
 			}
 		}
 	}
+	if clientIPRaw, ok := set["client_ip"]; ok {
+		var ip struct {
+			Ranges []string `json:"ranges"`
+		}
+		if json.Unmarshal(clientIPRaw, &ip) == nil {
+			for _, r := range ip.Ranges {
+				b.WriteString("\t\tclient_ip " + r + "\n")
+			}
+		}
+	}
 
-	known := map[string]bool{"path": true, "path_regexp": true, "header": true, "remote_ip": true}
+	known := map[string]bool{"path": true, "path_regexp": true, "header": true, "remote_ip": true, "client_ip": true}
 	keys := make([]string, 0, len(set))
 	for k := range set {
 		if !known[k] {

@@ -1429,3 +1429,45 @@ func TestGenerateCaddyfileSkipLogUnsupportedMatcher(t *testing.T) {
 	assertContains(t, out, "# unsupported matcher: query", "unknown query matcher gets comment")
 	assertContains(t, out, "log_skip @logskip0", "log_skip directive present")
 }
+
+func TestGenerateCaddyfileSkipLogAdvancedOnlyUnsupported(t *testing.T) {
+	cfg := buildAccessLogConfig(t, "example.com")
+	advancedRaw := json.RawMessage(`[{"method":{"methods":["GET"]},"query":{"key":["val"]}}]`)
+	skipRules := map[string]LogSkipRule{
+		"kaji_access": {
+			Mode:        "advanced",
+			AdvancedRaw: advancedRaw,
+		},
+	}
+
+	out, err := GenerateCaddyfile(cfg, "", skipRules, nil)
+	if err != nil {
+		t.Fatalf("GenerateCaddyfile failed: %v", err)
+	}
+
+	assertContains(t, out, "# unsupported matcher: method", "unsupported matchers still commented")
+	assertContains(t, out, "# unsupported matcher: query", "unsupported matchers still commented")
+	assertNotContains(t, out, "@logskip0 {", "no matcher block created for unsupported-only set")
+	assertNotContains(t, out, "log_skip @logskip0", "no log_skip directive for unsupported-only set")
+}
+
+func TestGenerateCaddyfileSkipLogAdvancedClientIP(t *testing.T) {
+	cfg := buildAccessLogConfig(t, "example.com")
+	advancedRaw := json.RawMessage(`[{"client_ip":{"ranges":["10.0.0.0/8","172.16.0.0/12"]}}]`)
+	skipRules := map[string]LogSkipRule{
+		"kaji_access": {
+			Mode:        "advanced",
+			AdvancedRaw: advancedRaw,
+		},
+	}
+
+	out, err := GenerateCaddyfile(cfg, "", skipRules, nil)
+	if err != nil {
+		t.Fatalf("GenerateCaddyfile failed: %v", err)
+	}
+
+	assertContains(t, out, "@logskip0 {", "advanced client_ip matcher block")
+	assertContains(t, out, "client_ip 10.0.0.0/8", "first client_ip range")
+	assertContains(t, out, "client_ip 172.16.0.0/12", "second client_ip range")
+	assertContains(t, out, "log_skip @logskip0", "log_skip directive for client_ip")
+}
