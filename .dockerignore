@@ -18,6 +18,7 @@ docs/
 README.md
 LICENSE
 CLAUDE.md
+AGENTS.md
 .dockerignore
 
 # Environment / secrets

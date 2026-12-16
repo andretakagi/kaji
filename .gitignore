@@ -34,9 +34,10 @@ docs/
 # Worktrees
 .worktrees/
 
-# Claude Code
+# Claude Code and Codex
 .claude/
 CLAUDE.md
+AGENTS.md
 .clauderc
 .claude.*
 
