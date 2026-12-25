@@ -3077,18 +3077,14 @@ input:disabled + .toggle-slider {
 	flex-wrap: wrap;
 }
 
-.confirm-dialog-overlay {
-	position: fixed;
-	inset: 0;
-	z-index: var(--z-modal);
-	display: flex;
-	align-items: center;
-	justify-content: center;
+.confirm-dialog::backdrop {
 	background: var(--color-backdrop);
 	backdrop-filter: blur(2px);
 }
 
 .confirm-dialog {
+	margin: auto;
+	color: var(--color-text);
 	background: var(--color-surface);
 	border: var(--border-width-thin) solid var(--color-border);
 	border-radius: var(--radius);

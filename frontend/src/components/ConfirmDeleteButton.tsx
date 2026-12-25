@@ -1,15 +1,13 @@
-import { useEffect, useRef, useState } from "react";
+import { type ConfirmAction, useConfirmation } from "../hooks/useConfirmation";
 import { DeleteIcon } from "./DeleteIcon";
 
 interface ConfirmDeleteButtonProps {
-	onConfirm: () => void | Promise<void>;
+	onConfirm: ConfirmAction;
 	label: string;
 	disabled?: boolean;
 	deleting?: boolean;
 	deletingLabel?: string;
 }
-
-const DISMISS_DELAY = 2000;
 
 export function ConfirmDeleteButton({
 	onConfirm,
@@ -18,41 +16,22 @@ export function ConfirmDeleteButton({
 	deleting,
 	deletingLabel,
 }: ConfirmDeleteButtonProps) {
-	const [confirming, setConfirming] = useState(false);
-	const [failed, setFailed] = useState(false);
-	const dismissTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-	const isDeleting = deleting ?? false;
-
-	useEffect(() => {
-		return () => clearTimeout(dismissTimer.current);
-	}, []);
-
-	const handleConfirm = async () => {
-		try {
-			await onConfirm();
-		} catch (_) {
-			setFailed(true);
-			dismissTimer.current = setTimeout(() => {
-				setConfirming(false);
-				setFailed(false);
-			}, DISMISS_DELAY);
-		}
-	};
+	const { confirming, busy, error, confirm, cancel, open } = useConfirmation(
+		onConfirm,
+		disabled,
+		deleting,
+	);
 
 	if (confirming) {
 		return (
 			<span className="delete-confirm">
-				<button
-					type="button"
-					className="confirm-yes"
-					onClick={handleConfirm}
-					disabled={isDeleting || failed}
-				>
-					{isDeleting && deletingLabel ? deletingLabel : "Delete"}
+				<button type="button" className="confirm-yes" onClick={confirm} disabled={disabled || busy}>
+					{busy ? (deletingLabel ?? "Deleting...") : "Delete"}
 				</button>
-				<button type="button" className="confirm-no" onClick={() => setConfirming(false)}>
+				<button type="button" className="confirm-no" onClick={cancel} disabled={busy}>
 					No
 				</button>
+				{error && <span role="alert">{error}</span>}
 			</span>
 		);
 	}
@@ -61,8 +40,8 @@ export function ConfirmDeleteButton({
 		<button
 			type="button"
 			className="delete-btn"
-			onClick={() => setConfirming(true)}
-			disabled={disabled}
+			onClick={open}
+			disabled={disabled || busy}
 			title={label}
 			aria-label={label}
 		>

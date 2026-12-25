@@ -137,7 +137,7 @@ interface RuleCardProps {
 	onSave: (payload: RuleCardSavePayload) => Promise<void>;
 	onToggleEnabled?: (enabled: boolean) => void;
 	onToggleRuleEnabled?: (enabled: boolean) => void;
-	onDelete?: () => void;
+	onDelete?: () => Promise<boolean>;
 	onCancel?: () => void;
 }
 

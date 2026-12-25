@@ -3,15 +3,12 @@ import {
 	exportCaddyfile,
 	exportFull,
 	fetchAdvancedSettings,
-	fetchAPIKeyStatus,
 	fetchAuthStatus,
 	fetchCaddyDataDir,
 	fetchForwardAuth,
 	fetchPorts,
-	generateAPIKey,
 	importCaddyfile,
 	importFull,
-	revokeAPIKey,
 	updateAdvancedSettings,
 	updateCaddyDataDir,
 	updateForwardAuth,
@@ -22,7 +19,9 @@ import { useAsyncAction } from "../hooks/useAsyncAction";
 import { useSettingsSection } from "../hooks/useSettingsSection";
 import type { ForwardAuthConfig } from "../types/api";
 import { validateCaddyAdminUrl } from "../utils/validate";
+import APIKeySection from "./APIKeySection";
 import AuthSection from "./AuthSection";
+import ConfirmDialog from "./ConfirmDialog";
 import Feedback from "./Feedback";
 import FileUploadButton from "./FileUploadButton";
 import HttpsSettingsSection from "./HttpsSettingsSection";
@@ -67,84 +66,6 @@ function CaddyOffSection({ title }: { title: string }) {
 		<section className="settings-section settings-section-failed">
 			<h3>{title}</h3>
 			<p className="settings-section-error">Caddy is not running</p>
-		</section>
-	);
-}
-
-function APIKeySection() {
-	const [hasKey, setHasKey] = useState(false);
-	const [visibleKey, setVisibleKey] = useState("");
-	const [loading, setLoading] = useState(true);
-	const { saving, feedback, setFeedback, run } = useAsyncAction();
-
-	useEffect(() => {
-		fetchAPIKeyStatus()
-			.then((res) => setHasKey(res.has_api_key))
-			.finally(() => setLoading(false));
-	}, []);
-
-	const handleGenerate = () =>
-		run(async () => {
-			const res = await generateAPIKey();
-			setVisibleKey(res.api_key);
-			setHasKey(true);
-			return "Copy this key now - it won't be shown again.";
-		});
-
-	const handleRevoke = () =>
-		run(async () => {
-			await revokeAPIKey();
-			setHasKey(false);
-			setVisibleKey("");
-			return "API key revoked";
-		});
-
-	const handleCopy = async () => {
-		try {
-			await navigator.clipboard.writeText(visibleKey);
-			setFeedback({ msg: "Copied to clipboard", type: "success" });
-		} catch {
-			setFeedback({ msg: "Failed to copy - clipboard access denied", type: "error" });
-		}
-	};
-
-	if (loading) return null;
-
-	return (
-		<section className="settings-section">
-			<h3>API Key</h3>
-			<p className="settings-description">
-				Use a Bearer token to authenticate API requests from scripts and automation.
-			</p>
-			{visibleKey && (
-				<div className="api-key-display">
-					<input type="text" readOnly value={visibleKey} aria-label="Generated API key" />
-					<button type="button" className="btn btn-primary settings-save-btn" onClick={handleCopy}>
-						Copy
-					</button>
-				</div>
-			)}
-			<div className="api-key-actions">
-				<button
-					type="button"
-					className="btn btn-primary settings-save-btn"
-					disabled={saving}
-					onClick={handleGenerate}
-				>
-					{saving ? "Generating..." : hasKey ? "Regenerate" : "Generate"}
-				</button>
-				{hasKey && (
-					<button
-						type="button"
-						className="btn btn-danger settings-danger-btn"
-						disabled={saving}
-						onClick={handleRevoke}
-					>
-						Revoke
-					</button>
-				)}
-			</div>
-			<Feedback msg={feedback.msg} type={feedback.type} className="settings-feedback" />
 		</section>
 	);
 }
@@ -295,29 +216,16 @@ function ExportImportSection({ onImport }: { onImport: () => void }) {
 			</div>
 
 			{confirmAction && (
-				<div className="confirm-dialog-overlay">
-					<div
-						className="confirm-dialog"
-						role="dialog"
-						aria-modal="true"
-						aria-labelledby="confirm-import-title"
-					>
-						<h4 id="confirm-import-title">Confirm Import</h4>
-						<p>
-							{confirmAction === "full"
-								? "This will replace all current settings, domains, and configuration with the backup. A snapshot of the current state will be created first."
-								: "This will load the Caddyfile into Caddy, replacing the current domain configuration. A snapshot of the current state will be created first."}
-						</p>
-						<div className="confirm-dialog-actions">
-							<button type="button" className="btn btn-ghost" onClick={handleCancelImport}>
-								Cancel
-							</button>
-							<button type="button" className="btn btn-danger" onClick={handleConfirmImport}>
-								{importing ? "Importing..." : "Import"}
-							</button>
-						</div>
-					</div>
-				</div>
+				<ConfirmDialog
+					title="Confirm Import"
+					confirmLabel="Import"
+					onCancel={handleCancelImport}
+					onConfirm={handleConfirmImport}
+				>
+					{confirmAction === "full"
+						? "This will replace all current settings, domains, and configuration with the backup. A snapshot of the current state will be created first."
+						: "This will load the Caddyfile into Caddy, replacing the current domain configuration. A snapshot of the current state will be created first."}
+				</ConfirmDialog>
 			)}
 		</section>
 	);
