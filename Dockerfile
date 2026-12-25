@@ -36,12 +36,12 @@ RUN apk add --no-cache ca-certificates=20261020-r0 libcap=2.78-r1
 COPY --from=caddy /usr/bin/caddy /usr/local/bin/caddy
 COPY --from=builder /build/kaji /usr/local/bin/kaji
 RUN setcap cap_net_bind_service=+ep /usr/local/bin/caddy
-RUN addgroup -S -g 1000 kaji && adduser -S -u 1000 -G kaji kaji
+RUN addgroup -S -g 101 kaji && adduser -S -u 100 -G kaji kaji
 RUN mkdir -p /etc/caddy /data /config /etc/caddy-gui /var/log/caddy \
     && chown -R kaji:kaji /etc/caddy /data /config /etc/caddy-gui /var/log/caddy
 ENV CADDY_GUI_MODE=docker
 ENV XDG_DATA_HOME=/data
 ENV XDG_CONFIG_HOME=/config
 EXPOSE 80 443 8080
-USER 1000:1000
+USER 100:101
 ENTRYPOINT ["kaji"]
