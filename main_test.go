@@ -8,6 +8,28 @@ import (
 	"github.com/andretakagi/kaji/internal/config"
 )
 
+func TestStartupConfigDoesNotIgnoreInvalidFiles(t *testing.T) {
+	for _, content := range []string{`{broken`, `null`, `{"auth_enabled":true}`, `{"loki":{"batch_size":-1}}`} {
+		t.Run(content, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "config.json")
+			t.Setenv("KAJI_CONFIG_PATH", path)
+			if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := loadStartupConfig(); err == nil {
+				t.Fatal("invalid config fell back to defaults")
+			}
+		})
+	}
+}
+
+func TestStartupConfigAllowsFirstRun(t *testing.T) {
+	t.Setenv("KAJI_CONFIG_PATH", filepath.Join(t.TempDir(), "missing.json"))
+	if cfg, err := loadStartupConfig(); err != nil || cfg == nil {
+		t.Fatalf("first run: config=%v error=%v", cfg, err)
+	}
+}
+
 func TestBuildMigrationConfigMapPrefersRawFile(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.json")

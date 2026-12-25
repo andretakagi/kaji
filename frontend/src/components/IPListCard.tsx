@@ -91,9 +91,11 @@ export default function IPListCard({ list, allLists, onUpdated, onDeleted }: Pro
 		try {
 			await deleteIPList(list.id);
 			onDeleted(list.id);
+			return true;
 		} catch (err) {
 			setDeleteError(getErrorMessage(err, "Failed to delete"));
 			setDeleting(false);
+			return false;
 		}
 	}
 

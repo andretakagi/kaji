@@ -61,6 +61,31 @@ func TestBuildRuleDomain_RootRule(t *testing.T) {
 	}
 }
 
+func TestBuildRuleDomain_EmptyIPLists(t *testing.T) {
+	rule := RuleBuildParams{RuleID: "dom_test", HandlerType: "static_response", HandlerConfig: mustMarshal(t, StaticResponseConfig{StatusCode: "200", Body: "private"})}
+	for _, listType := range []string{"whitelist", "blacklist"} {
+		t.Run(listType, func(t *testing.T) {
+			raw, err := BuildRuleDomain("example.com", rule, DomainToggles{}, nil, listType, "", false, nil)
+			if listType == "whitelist" {
+				if err == nil || !strings.Contains(err.Error(), "whitelist is empty") {
+					t.Fatalf("empty whitelist must be rejected, got %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			route := unmarshalRoute(t, raw)
+			handlers := route["handle"].([]any)
+			first := handlers[0].(map[string]any)
+			want := "200"
+			if first["status_code"] != want {
+				t.Fatalf("first handler = %v, want status %s", first, want)
+			}
+		})
+	}
+}
+
 func TestBuildRuleDomain_SubdomainHost(t *testing.T) {
 	rpCfg := mustMarshal(t, ReverseProxyConfig{Upstream: "localhost:8080"})
 	rule := RuleBuildParams{

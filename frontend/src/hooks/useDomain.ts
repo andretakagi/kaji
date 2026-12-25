@@ -54,7 +54,8 @@ export function useDomain(id: string) {
 		setError,
 		reload,
 	} = usePolledData<Domain>({
-		fetcher: () => fetchDomain(id),
+		fetcher: (signal) => fetchDomain(id, signal),
+		resourceKey: id,
 		initialData: emptyDomain,
 		errorPrefix: "Failed to load domain",
 		enabled: !!id,

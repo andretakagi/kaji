@@ -269,8 +269,7 @@ export function LokiSettings() {
 					<div className="loki-test-section">
 						<button
 							type="button"
-							className="btn btn-ghost settings-save-btn"
-							style={{ marginTop: 0 }}
+							className="btn btn-ghost settings-save-btn loki-test-btn"
 							disabled={testing || !values.endpoint}
 							onClick={handleTest}
 						>

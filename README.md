@@ -109,14 +109,49 @@ go run .
 
 Frontend runs on `:5173` with API requests proxied to the Go backend on `:8080`.
 
+### Frontend tests
+
+Run `cd frontend && bun run test` with Chrome installed. The Playwright suite starts
+its own local Vite server on port 4174 and mocks API responses, so it needs no live
+Caddy instance. CI installs Chromium and runs the same suite. Browser automation is
+a development dependency and is not included in the shipped application.
+
+Coverage includes request ordering, confirmation failures and retries, import dialog
+focus, API key status failures, wizard draft preservation and submitted handler
+settings, theme selection, and narrow-screen navigation.
+
+### Styling
+
+`frontend/src/styles/tokens.css` defines theme colors and shared spacing, typography,
+radii, borders, shadows, motion, and stacking levels. Dark values live in `:root`;
+light mode overrides the color roles under `[data-theme="light"]`.
+
+Use semantic `--color-*` tokens and the shared scales in `App.css`. Keep static
+styles in CSS classes instead of JSX `style` attributes. Component-specific
+dimensions can stay local. Breakpoints remain literal media queries because CSS
+custom properties cannot be used in media conditions. Fonts and icons stay bundled.
+
+Keep shared selectors easy to override. Use `:where()` for exclusions and state
+conditions that do not need extra specificity, and put state rules after their
+base rules. Run `bunx @biomejs/biome check .` from `frontend/` to check the cascade.
+
 ## Tech Stack
 
 | Layer | Technology |
 |-------|-----------|
-| Backend | Go (stdlib `net/http`) |
-| Frontend | React + TypeScript (Vite) |
+| Backend | Go 1.27.5 (stdlib `net/http`) |
+| Frontend | React 19.3.1 + TypeScript 7.1.2 (Vite 8.4.6) |
+| Build runtime | Bun 1.5.0 in CI and Docker |
+| Bundled proxy | Caddy 2.11.9 with Cloudflare DNS 0.2.4 |
+| Container runtime | Alpine 3.25.1 |
 | Styling | Vanilla CSS |
-| Linting | Biome (frontend), gofmt + go vet (backend) |
+| Browser tests | Playwright 1.66.1 |
+| Linting | Biome 2.6.12 (frontend), gofmt + go vet (backend) |
+
+Docker and release builds pin fixes for Caddy's indirect dependencies:
+`x/net` 0.65.0, `x/crypto` 0.62.0, `klauspost/compress` 1.20.2,
+and OpenTelemetry SDK, SDK/log, and trace 1.48.0. Keep the `--replace`
+arguments in `Dockerfile` and `.github/workflows/release.yml` in sync.
 
 ## License
 

@@ -1,33 +1,31 @@
 name: CI
-
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
-
 jobs:
   check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-
       - uses: oven-sh/setup-bun@v2
-
+        with:
+          bun-version: "1.5.0"
       # Frontend checks
       - name: Install frontend dependencies
         run: cd frontend && bun install --frozen-lockfile
-
       - name: Lint frontend
         run: cd frontend && bunx @biomejs/biome check .
-
       - name: Build frontend
         run: cd frontend && bun run build
-
+      - name: Install test browser
+        run: cd frontend && bunx playwright install --with-deps chromium
+      - name: Test frontend
+        run: cd frontend && bun run test
       # Backend checks (frontend must build first so dist/ exists for go:embed)
       - name: Check Go formatting
         run: |
@@ -36,12 +34,9 @@ jobs:
             echo "$diff"
             exit 1
           fi
-
       - name: Go vet
         run: go vet ./...
-
       - name: Run tests
         run: go test -race -count=1 ./...
-
       - name: Build Go binary
         run: go build -ldflags "-X main.version=$(git describe --tags --always)" -o kaji .

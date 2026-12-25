@@ -296,8 +296,8 @@ export function logout(): Promise<{ status: string }> {
 	return request("/api/auth/logout", { method: "POST", ...jsonBody({}) }, validateStatusResponse);
 }
 
-export function fetchAPIKeyStatus(): Promise<{ has_api_key: boolean }> {
-	return request("/api/settings/api-key", undefined, validateAPIKeyStatus);
+export function fetchAPIKeyStatus(signal?: AbortSignal): Promise<{ has_api_key: boolean }> {
+	return request("/api/settings/api-key", { signal }, validateAPIKeyStatus);
 }
 
 export function generateAPIKey(): Promise<{ api_key: string }> {
@@ -418,7 +418,7 @@ export function fetchAccessDomains(): Promise<Record<string, Record<string, stri
 	return request("/api/logs/access-domains", undefined, validateAccessDomains);
 }
 
-export function fetchLogs(params: LogQueryParams): Promise<LogQueryResponse> {
+export function fetchLogs(params: LogQueryParams, signal?: AbortSignal): Promise<LogQueryResponse> {
 	const qs = new URLSearchParams();
 	if (params.limit != null) qs.set("limit", String(params.limit));
 	if (params.offset != null) qs.set("offset", String(params.offset));
@@ -429,7 +429,7 @@ export function fetchLogs(params: LogQueryParams): Promise<LogQueryResponse> {
 	if (params.since) qs.set("since", params.since);
 	if (params.until) qs.set("until", params.until);
 	const query = qs.toString();
-	return request(`/api/logs${query ? `?${query}` : ""}`, undefined, validateLogs);
+	return request(`/api/logs${query ? `?${query}` : ""}`, { signal }, validateLogs);
 }
 
 export function fetchSnapshots(): Promise<SnapshotIndex> {
@@ -482,8 +482,8 @@ export function updateSnapshotSettings(settings: SnapshotSettings): Promise<{ st
 	);
 }
 
-export function fetchIPLists(): Promise<IPList[]> {
-	return request("/api/ip-lists", undefined, validateIPLists);
+export function fetchIPLists(signal?: AbortSignal): Promise<IPList[]> {
+	return request("/api/ip-lists", { signal }, validateIPLists);
 }
 
 export function createIPList(list: {
@@ -523,8 +523,8 @@ export function fetchDomainIPListBindings(): Promise<Record<string, string>> {
 	return request("/api/ip-lists/bindings", undefined, validateDomainIPListBindings);
 }
 
-export function fetchCertificates(): Promise<CertInfo[]> {
-	return request("/api/certificates", undefined, validateCertificates);
+export function fetchCertificates(signal?: AbortSignal): Promise<CertInfo[]> {
+	return request("/api/certificates", { signal }, validateCertificates);
 }
 
 export function renewCertificate(issuerKey: string, domain: string): Promise<{ status: string }> {
@@ -637,12 +637,12 @@ function normalizeDomain(d: Domain): Domain {
 	return { ...d, subdomains: d.subdomains ?? [] };
 }
 
-export function fetchDomains(): Promise<Domain[]> {
-	return request("/api/domains", undefined, (d) => validateDomainArray(d).map(normalizeDomain));
+export function fetchDomains(signal?: AbortSignal): Promise<Domain[]> {
+	return request("/api/domains", { signal }, (d) => validateDomainArray(d).map(normalizeDomain));
 }
 
-export function fetchDomain(id: string): Promise<Domain> {
-	return request(`/api/domains/${encodeURIComponent(id)}`, undefined, (d) =>
+export function fetchDomain(id: string, signal?: AbortSignal): Promise<Domain> {
+	return request(`/api/domains/${encodeURIComponent(id)}`, { signal }, (d) =>
 		normalizeDomain(validateDomain(d)),
 	);
 }

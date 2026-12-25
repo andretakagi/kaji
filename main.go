@@ -5,6 +5,7 @@ import (
 	"context"
 	"embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"log"
@@ -61,10 +62,9 @@ func main() {
 	}
 
 	configExists := config.Exists()
-	raw, err := config.Load()
+	raw, err := loadStartupConfig()
 	if err != nil {
-		log.Printf("No config found, using defaults: %v", err)
-		raw = config.DefaultConfig()
+		log.Fatalf("Failed to load config: %v", err)
 	}
 
 	store := config.NewStoreWithPath(raw, config.ConfigPath())
@@ -194,6 +194,14 @@ func main() {
 	}
 
 	log.Println("Shutdown complete")
+}
+
+func loadStartupConfig() (*config.AppConfig, error) {
+	cfg, err := config.Load()
+	if errors.Is(err, os.ErrNotExist) {
+		return config.DefaultConfig(), nil
+	}
+	return cfg, err
 }
 
 func buildMigrationConfigMap(cfg *config.AppConfig, path string) map[string]any {

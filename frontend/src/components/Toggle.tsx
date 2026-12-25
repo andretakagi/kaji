@@ -36,9 +36,7 @@ interface MultiSegmentedToggleProps<T extends string> {
 }
 
 export type ToggleProps<T extends string = string> =
-	| BooleanToggleProps
-	| SegmentedToggleProps<T>
-	| MultiSegmentedToggleProps<T>;
+	BooleanToggleProps | SegmentedToggleProps<T> | MultiSegmentedToggleProps<T>;
 
 function isMultiSegmented<T extends string>(
 	props: ToggleProps<T>,

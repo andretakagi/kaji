@@ -355,7 +355,7 @@ func TestDiffDomains_AddNew(t *testing.T) {
 	}
 	current := map[string]json.RawMessage{}
 
-	adds, updates, deletes := DiffDomains(desired, current, nil)
+	adds, updates, deletes := DiffDomains(desired, current)
 
 	if len(adds) != 1 {
 		t.Fatalf("adds count = %d, want 1", len(adds))
@@ -379,7 +379,7 @@ func TestDiffDomains_UpdateChanged(t *testing.T) {
 		"kaji_rule_x": json.RawMessage(`{"@id":"kaji_rule_x","version":1}`),
 	}
 
-	adds, updates, deletes := DiffDomains(desired, current, nil)
+	adds, updates, deletes := DiffDomains(desired, current)
 
 	if len(adds) != 0 {
 		t.Errorf("adds count = %d, want 0", len(adds))
@@ -400,7 +400,7 @@ func TestDiffDomains_Unchanged(t *testing.T) {
 	desired := map[string]json.RawMessage{"kaji_rule_same": route}
 	current := map[string]json.RawMessage{"kaji_rule_same": route}
 
-	adds, updates, deletes := DiffDomains(desired, current, nil)
+	adds, updates, deletes := DiffDomains(desired, current)
 
 	if len(adds) != 0 {
 		t.Errorf("adds count = %d, want 0", len(adds))
@@ -419,7 +419,7 @@ func TestDiffDomains_DeleteOrphan(t *testing.T) {
 		"kaji_rule_orphan": json.RawMessage(`{"@id":"kaji_rule_orphan"}`),
 	}
 
-	adds, updates, deletes := DiffDomains(desired, current, nil)
+	adds, updates, deletes := DiffDomains(desired, current)
 
 	if len(adds) != 0 {
 		t.Errorf("adds count = %d, want 0", len(adds))
@@ -435,23 +435,16 @@ func TestDiffDomains_DeleteOrphan(t *testing.T) {
 	}
 }
 
-func TestDiffDomains_DisabledNotDeleted(t *testing.T) {
+func TestDiffDomains_DisabledDeleted(t *testing.T) {
 	desired := map[string]json.RawMessage{}
 	current := map[string]json.RawMessage{
 		"kaji_rule_disabled": json.RawMessage(`{"@id":"kaji_rule_disabled"}`),
 		"kaji_rule_orphan":   json.RawMessage(`{"@id":"kaji_rule_orphan"}`),
 	}
-	disabled := map[string]bool{
-		"kaji_rule_disabled": true,
-	}
+	_, _, deletes := DiffDomains(desired, current)
 
-	_, _, deletes := DiffDomains(desired, current, disabled)
-
-	if len(deletes) != 1 {
-		t.Fatalf("deletes count = %d, want 1", len(deletes))
-	}
-	if deletes[0] != "kaji_rule_orphan" {
-		t.Errorf("delete[0] = %q, want kaji_rule_orphan", deletes[0])
+	if len(deletes) != 2 {
+		t.Fatalf("deletes = %v, want disabled route and orphan removed", deletes)
 	}
 }
 
@@ -467,7 +460,7 @@ func TestDiffDomains_Mixed(t *testing.T) {
 		"kaji_rule_stale":     json.RawMessage(`{"@id":"kaji_rule_stale"}`),
 	}
 
-	a, u, d := DiffDomains(desired, current, nil)
+	a, u, d := DiffDomains(desired, current)
 
 	if len(a) != 1 {
 		t.Errorf("adds count = %d, want 1", len(a))
@@ -477,86 +470,6 @@ func TestDiffDomains_Mixed(t *testing.T) {
 	}
 	if len(d) != 1 {
 		t.Errorf("deletes count = %d, want 1", len(d))
-	}
-}
-
-func TestCollectDisabledIDs_DisabledRules(t *testing.T) {
-	domains := []SyncDomain{
-		{
-			ID:      "rule_on",
-			Name:    "example.com",
-			Enabled: true,
-			Rule: SyncRule{
-				HandlerType: "reverse_proxy",
-				Enabled:     true,
-			},
-			Paths: []SyncPath{
-				{
-					ID:        "rule_off",
-					Enabled:   false,
-					PathMatch: "prefix",
-					Rule: SyncRule{
-						HandlerType: "reverse_proxy",
-						Enabled:     true,
-					},
-				},
-			},
-		},
-	}
-
-	ids := CollectDisabledIDs(domains)
-
-	if ids["kaji_rule_on"] {
-		t.Error("enabled rule should not be in disabled IDs")
-	}
-	if !ids["kaji_rule_off"] {
-		t.Error("disabled path should be in disabled IDs")
-	}
-}
-
-func TestCollectDisabledIDs_DisabledDomain(t *testing.T) {
-	domains := []SyncDomain{
-		{
-			ID:      "rule_under_disabled",
-			Name:    "disabled.com",
-			Enabled: false,
-			Rule: SyncRule{
-				HandlerType: "reverse_proxy",
-				Enabled:     true,
-			},
-			Paths: []SyncPath{
-				{
-					ID:        "rule_also_disabled",
-					Enabled:   false,
-					PathMatch: "prefix",
-					Rule: SyncRule{
-						HandlerType: "reverse_proxy",
-						Enabled:     true,
-					},
-				},
-			},
-		},
-		{
-			ID:      "rule_active",
-			Name:    "enabled.com",
-			Enabled: true,
-			Rule: SyncRule{
-				HandlerType: "reverse_proxy",
-				Enabled:     true,
-			},
-		},
-	}
-
-	ids := CollectDisabledIDs(domains)
-
-	if !ids["kaji_rule_under_disabled"] {
-		t.Error("rule under disabled domain should be in disabled IDs")
-	}
-	if !ids["kaji_rule_also_disabled"] {
-		t.Error("disabled path under disabled domain should be in disabled IDs")
-	}
-	if ids["kaji_rule_active"] {
-		t.Error("enabled rule under enabled domain should not be in disabled IDs")
 	}
 }
 
@@ -791,6 +704,18 @@ func (m *mockCaddyServer) routeIDs() []string {
 // for SyncDomains to operate against.
 func (m *mockCaddyServer) handler() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("POST /load", func(w http.ResponseWriter, r *http.Request) {
+		var cfg caddyConfigPartial
+		if err := json.NewDecoder(r.Body).Decode(&cfg); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		srv, ok := cfg.Apps.HTTP.Servers["srv0"]
+		m.bootstrapped = ok
+		m.routes = srv.Routes
+	})
 
 	mux.HandleFunc("/config/", func(w http.ResponseWriter, r *http.Request) {
 		routesPath := "/config/apps/http/servers/srv0/routes"
@@ -828,6 +753,18 @@ func (m *mockCaddyServer) handler() http.Handler {
 
 		if !m.isBootstrapped() {
 			http.Error(w, "config path does not exist", http.StatusInternalServerError)
+			return
+		}
+
+		if r.Method == http.MethodPatch && r.URL.Path == routesPath {
+			var routes []json.RawMessage
+			if err := json.NewDecoder(r.Body).Decode(&routes); err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			m.mu.Lock()
+			m.routes = routes
+			m.mu.Unlock()
 			return
 		}
 
@@ -1180,19 +1117,135 @@ func TestSyncDomains_SkipsDisabledDomainAndRule(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if result.Deleted != 0 {
-		t.Errorf("Deleted = %d, want 0 (disabled routes must be protected)", result.Deleted)
+	if result.Deleted != 2 {
+		t.Errorf("Deleted = %d, want 2 (disabled routes must leave the live proxy)", result.Deleted)
 	}
 
 	got, _, _, err := ReadCurrentKajiDomains(cc)
 	if err != nil {
 		t.Fatalf("ReadCurrentKajiDomains: %v", err)
 	}
-	if _, ok := got["kaji_rule_dis_dom"]; !ok {
-		t.Error("kaji_rule_dis_dom should not be deleted (disabled domain)")
+	if _, ok := got["kaji_rule_dis_dom"]; ok {
+		t.Error("disabled domain is still live")
 	}
-	if _, ok := got["kaji_rule_dis_rule"]; !ok {
-		t.Error("kaji_rule_dis_rule should not be deleted (disabled path)")
+	if _, ok := got["kaji_rule_dis_rule"]; ok {
+		t.Error("disabled path is still live")
+	}
+}
+
+func TestSyncDomainsOrdersPathsBeforeExistingRoot(t *testing.T) {
+	rule := SyncRule{HandlerType: "static_response", HandlerConfig: json.RawMessage(`{"status_code":"200"}`), Enabled: true}
+	domains := []SyncDomain{{ID: "dom_test", Name: "example.com", Enabled: true, Rule: rule}}
+	mock := newMockCaddyServer(nil)
+	cc := newMockCaddyClient(t, mock)
+	if _, err := SyncDomains(cc, domains, nil, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	domains[0].Paths = []SyncPath{
+		{ID: "path_a", Enabled: true, PathMatch: "prefix", MatchValue: "/api", Rule: rule},
+		{ID: "path_b", Enabled: true, PathMatch: "regex", MatchValue: "^/api", Rule: rule},
+		{ID: "path_c", Enabled: true, PathMatch: "exact", MatchValue: "/api/health", Rule: rule},
+		{ID: "path_d", Enabled: true, PathMatch: "prefix", MatchValue: "/api/admin", Rule: rule},
+	}
+	if _, err := SyncDomains(cc, domains, nil, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	want := "kaji_path_c,kaji_path_d,kaji_path_a,kaji_path_b,kaji_dom_test"
+	if got := strings.Join(mock.routeIDs(), ","); got != want {
+		t.Fatalf("route order = %s, want %s", got, want)
+	}
+	domains[0].Paths[0].PathMatch = "exact"
+	domains[0].Paths[0].MatchValue = "/api"
+	if _, err := SyncDomains(cc, domains, nil, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	want = "kaji_path_a,kaji_path_c,kaji_path_d,kaji_path_b,kaji_dom_test"
+	if got := strings.Join(mock.routeIDs(), ","); got != want {
+		t.Fatalf("edited route order = %s, want %s", got, want)
+	}
+}
+
+func TestSyncDomainsDisableAndEnableLiveRoutes(t *testing.T) {
+	cases := []struct {
+		name    string
+		disable func(*SyncDomain)
+		removed []string
+	}{
+		{"domain", func(d *SyncDomain) { d.Enabled = false }, []string{"dom_root", "path_root", "sub_api", "path_sub"}},
+		{"domain rule", func(d *SyncDomain) { d.Rule.Enabled = false }, []string{"dom_root"}},
+		{"domain path", func(d *SyncDomain) { d.Paths[0].Enabled = false }, []string{"path_root"}},
+		{"subdomain", func(d *SyncDomain) { d.Subdomains[0].Enabled = false }, []string{"sub_api", "path_sub"}},
+		{"subdomain rule", func(d *SyncDomain) { d.Subdomains[0].Rule.Enabled = false }, []string{"sub_api"}},
+		{"subdomain path", func(d *SyncDomain) { d.Subdomains[0].Paths[0].Enabled = false }, []string{"path_sub"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rule := SyncRule{Enabled: true, HandlerType: "static_response", HandlerConfig: json.RawMessage(`{"status_code":"200"}`)}
+			domains := []SyncDomain{{
+				ID: "dom_root", Name: "example.com", Enabled: true, Rule: rule,
+				Paths: []SyncPath{{ID: "path_root", Enabled: true, PathMatch: "exact", MatchValue: "/health", Rule: rule}},
+				Subdomains: []SyncSubdomain{{ID: "sub_api", Name: "api", Enabled: true, Rule: rule,
+					Paths: []SyncPath{{ID: "path_sub", Enabled: true, PathMatch: "exact", MatchValue: "/health", Rule: rule}},
+				}},
+			}}
+			mock := newMockCaddyServer(nil)
+			cc := newMockCaddyClient(t, mock)
+			if _, err := SyncDomains(cc, domains, nil, nil, nil); err != nil {
+				t.Fatal(err)
+			}
+			if len(mock.routeIDs()) != 4 {
+				t.Fatal("initial routes missing")
+			}
+			tc.disable(&domains[0])
+			if _, err := SyncDomains(cc, domains, nil, nil, nil); err != nil {
+				t.Fatal(err)
+			}
+			current, _, _, err := ReadCurrentKajiDomains(cc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(current) != 4-len(tc.removed) {
+				t.Fatalf("remaining routes = %v", mock.routeIDs())
+			}
+			for _, id := range tc.removed {
+				if _, ok := current[CaddyDomainID(id)]; ok {
+					t.Errorf("disabled route %s is still live", id)
+				}
+			}
+			domains[0].Enabled = true
+			domains[0].Rule.Enabled = true
+			domains[0].Paths[0].Enabled = true
+			domains[0].Subdomains[0].Enabled = true
+			domains[0].Subdomains[0].Rule.Enabled = true
+			domains[0].Subdomains[0].Paths[0].Enabled = true
+			if _, err := SyncDomains(cc, domains, nil, nil, nil); err != nil {
+				t.Fatal(err)
+			}
+			if len(mock.routeIDs()) != 4 {
+				t.Fatal("re-enabling did not restore routes")
+			}
+		})
+	}
+}
+
+func TestSyncDomainsRestoresLiveConfigAfterPartialFailure(t *testing.T) {
+	original := kajiRoute(t, "kaji_dom_old", "localhost:8000")
+	mock := newMockCaddyServer([]json.RawMessage{original})
+	before := mock.buildConfig()
+	base := mock.handler()
+	cc := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && r.URL.Path == "/config/apps/http/servers/srv0/routes" {
+			http.Error(w, "new route rejected", http.StatusBadRequest)
+			return
+		}
+		base.ServeHTTP(w, r)
+	}))
+	domains := []SyncDomain{{ID: "dom_new", Name: "example.com", Enabled: true, Rule: SyncRule{Enabled: true, HandlerType: "static_response", HandlerConfig: json.RawMessage(`{"status_code":"200"}`)}}}
+	if _, err := SyncDomains(cc, domains, nil, nil, nil); err == nil {
+		t.Fatal("expected sync failure")
+	}
+	if !jsonEqual(before, mock.buildConfig()) {
+		t.Fatal("failed sync left the deleted route missing")
 	}
 }
 
@@ -1306,36 +1359,6 @@ func TestBuildDesiredState_SubdomainRuleDisabledOmitsSubdomainRouteOnly(t *testi
 	}
 	if _, ok := desired["kaji_rule_subpath_alive"]; !ok {
 		t.Errorf("subdomain path route should still be emitted")
-	}
-}
-
-func TestCollectDisabledIDs_RuleDisabled(t *testing.T) {
-	domains := []SyncDomain{{
-		ID:      "rule_dom_active",
-		Enabled: true,
-		Rule: SyncRule{
-			HandlerType:   "reverse_proxy",
-			HandlerConfig: rpConfig(t, "localhost:3000"),
-			Enabled:       false,
-		},
-		Subdomains: []SyncSubdomain{{
-			ID:      "rule_sub_active",
-			Name:    "api",
-			Enabled: true,
-			Rule: SyncRule{
-				HandlerType:   "reverse_proxy",
-				HandlerConfig: rpConfig(t, "localhost:4000"),
-				Enabled:       false,
-			},
-		}},
-	}}
-
-	ids := CollectDisabledIDs(domains)
-	if !ids["kaji_rule_dom_active"] {
-		t.Error("rule-disabled domain should be in disabled IDs (protected from deletion)")
-	}
-	if !ids["kaji_rule_sub_active"] {
-		t.Error("rule-disabled subdomain should be in disabled IDs (protected from deletion)")
 	}
 }
 
@@ -1784,65 +1807,6 @@ func TestSyncDomains_HandleErrors_NoErrorPages(t *testing.T) {
 	defer mu.Unlock()
 	if !errorsDeleted {
 		t.Error("expected DeleteHandleErrors to be called when no error pages exist")
-	}
-}
-
-func TestCollectDisabledIDs_SkipRoutesProtected(t *testing.T) {
-	domains := []SyncDomain{
-		{
-			ID:      "dom_off",
-			Name:    "off.example.com",
-			Enabled: false,
-			Rule: SyncRule{
-				HandlerType: "reverse_proxy",
-				Enabled:     true,
-			},
-			Subdomains: []SyncSubdomain{
-				{
-					ID:      "sub_off",
-					Name:    "api",
-					Enabled: false,
-					Rule: SyncRule{
-						HandlerType: "reverse_proxy",
-						Enabled:     true,
-					},
-				},
-				{
-					ID:      "sub_on",
-					Name:    "www",
-					Enabled: true,
-					Rule: SyncRule{
-						HandlerType: "reverse_proxy",
-						Enabled:     true,
-					},
-				},
-			},
-		},
-		{
-			ID:      "dom_on",
-			Name:    "on.example.com",
-			Enabled: true,
-			Rule: SyncRule{
-				HandlerType: "reverse_proxy",
-				Enabled:     true,
-			},
-		},
-	}
-
-	ids := CollectDisabledIDs(domains)
-
-	if !ids["kaji_logskip_dom_off"] {
-		t.Error("disabled domain skip route should be protected")
-	}
-	if !ids["kaji_logskip_sub_off"] {
-		t.Error("disabled subdomain skip route should be protected")
-	}
-	// sub_on is under a disabled domain, so it should also be protected
-	if !ids["kaji_logskip_sub_on"] {
-		t.Error("subdomain under disabled domain skip route should be protected")
-	}
-	if ids["kaji_logskip_dom_on"] {
-		t.Error("enabled domain skip route should not be in disabled IDs")
 	}
 }
 

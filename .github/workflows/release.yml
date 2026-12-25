@@ -18,6 +18,8 @@ jobs:
           go-version-file: go.mod
 
       - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.5.0"
 
       - name: Build frontend
         run: cd frontend && bun install --frozen-lockfile && bun run build
@@ -55,7 +57,7 @@ jobs:
         run: echo "version=$(cat .cloudflare-dns-version)" >> "$GITHUB_OUTPUT"
 
       - name: Install xcaddy
-        run: go install github.com/caddyserver/xcaddy/cmd/xcaddy@v0.4.5
+        run: go install github.com/caddyserver/xcaddy/cmd/xcaddy@v0.4.7
 
       - name: Cross-compile Caddy binaries
         run: |
@@ -75,6 +77,12 @@ jobs:
             echo "Building ${output}..."
             GOOS="${os}" GOARCH="${arch}" xcaddy build "v${CADDY_VERSION}" \
               --with "github.com/caddy-dns/cloudflare@v${CLOUDFLARE_DNS_VERSION}" \
+              --replace golang.org/x/net=golang.org/x/net@v0.65.0 \
+              --replace golang.org/x/crypto=golang.org/x/crypto@v0.62.0 \
+              --replace github.com/klauspost/compress=github.com/klauspost/compress@v1.20.2 \
+              --replace go.opentelemetry.io/otel/sdk=go.opentelemetry.io/otel/sdk@v1.48.0 \
+              --replace go.opentelemetry.io/otel/sdk/log=go.opentelemetry.io/otel/sdk/log@v1.48.0 \
+              --replace go.opentelemetry.io/otel/trace=go.opentelemetry.io/otel/trace@v1.48.0 \
               --output "${output}"
           done
 
