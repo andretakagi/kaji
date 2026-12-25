@@ -18,6 +18,8 @@ jobs:
           go-version-file: go.mod
 
       - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.5.0"
 
       - name: Build frontend
         run: cd frontend && bun install --frozen-lockfile && bun run build
@@ -55,7 +57,7 @@ jobs:
         run: echo "version=$(cat .cloudflare-dns-version)" >> "$GITHUB_OUTPUT"
 
       - name: Install xcaddy
-        run: go install github.com/caddyserver/xcaddy/cmd/xcaddy@v0.4.5
+        run: go install github.com/caddyserver/xcaddy/cmd/xcaddy@v0.4.7
 
       - name: Cross-compile Caddy binaries
         run: |

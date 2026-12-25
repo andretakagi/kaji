@@ -99,11 +99,7 @@ export type HandlerConfigValue =
 	| Record<string, never>;
 
 export type HandlerType =
-	| "reverse_proxy"
-	| "redirect"
-	| "file_server"
-	| "static_response"
-	| "error";
+	"reverse_proxy" | "redirect" | "file_server" | "static_response" | "error";
 export type RuleHandlerType = "none" | HandlerType;
 export type PathMatch = "exact" | "prefix" | "regex";
 

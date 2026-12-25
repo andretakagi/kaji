@@ -113,10 +113,13 @@ Frontend runs on `:5173` with API requests proxied to the Go backend on `:8080`.
 
 | Layer | Technology |
 |-------|-----------|
-| Backend | Go (stdlib `net/http`) |
-| Frontend | React + TypeScript (Vite) |
+| Backend | Go 1.27.5 (stdlib `net/http`) |
+| Frontend | React 19.3.1 + TypeScript (Vite 8.4.6) |
+| Build runtime | Bun 1.5.0 in CI and Docker |
+| Bundled proxy | Caddy 2.11.9 with Cloudflare DNS 0.2.4 |
+| Container runtime | Alpine 3.25.1 |
 | Styling | Vanilla CSS |
-| Linting | Biome (frontend), gofmt + go vet (backend) |
+| Linting | Biome 2.6.12 (frontend), gofmt + go vet (backend) |
 
 ## License
 

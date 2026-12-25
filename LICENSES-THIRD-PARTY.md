@@ -7,20 +7,21 @@ listed here for attribution.
 
 | Package | License |
 |---------|---------|
-| golang.org/x/crypto | BSD-3-Clause |
+| golang.org/x/crypto 0.62.0 | BSD-3-Clause |
 
 ## Bundled Caddy Modules
 
 | Package | License |
 |---------|---------|
-| github.com/caddy-dns/cloudflare | MIT |
+| Caddy 2.11.9 | Apache-2.0 |
+| github.com/caddy-dns/cloudflare 0.2.4 | MIT |
 
 ## Frontend Dependencies
 
 | Package | License |
 |---------|---------|
-| react | MIT |
-| react-dom | MIT |
+| react 19.3.1 | MIT |
+| react-dom 19.3.1 | MIT |
 
 ## Fonts
 
@@ -32,9 +33,9 @@ listed here for attribution.
 
 | Package | License |
 |---------|---------|
-| @biomejs/biome | MIT + Apache-2.0 |
-| @types/react | MIT |
-| @types/react-dom | MIT |
-| @vitejs/plugin-react | MIT |
+| @biomejs/biome 2.6.12 | MIT + Apache-2.0 |
+| @types/react 19.3.4 | MIT |
+| @types/react-dom 19.3.0 | MIT |
+| @vitejs/plugin-react 6.4.0 | MIT |
 | typescript | Apache-2.0 |
-| vite | MIT |
+| vite 8.4.6 | MIT |

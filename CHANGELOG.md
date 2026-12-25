@@ -5,6 +5,7 @@ All notable changes to Kaji are documented in this file.
 ## [Unreleased]
 
 ### Changed
+- Bundled Caddy updated to 2.11.9.
 - Reverse proxy upstream configuration now starts with a mode selector: Single Upstream or Load Balancer. Single mode shows one upstream field. Load Balancer mode shows a strategy dropdown and a unified upstream list instead of a separate primary upstream with additional upstreams buried under a toggle.
 
 ### Added
