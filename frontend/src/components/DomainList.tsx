@@ -17,7 +17,6 @@ export default function DomainList() {
 		setError,
 		saving,
 		feedback,
-		reload,
 		handleCreate,
 		handleDelete,
 		handleToggleEnabled,
@@ -56,12 +55,7 @@ export default function DomainList() {
 			<Feedback msg={feedback.msg} type={feedback.type} />
 
 			{form.visible && (
-				<DomainWizard
-					onCreate={onCreateDomain}
-					onCancel={form.close}
-					onReload={reload}
-					existingDomains={domains}
-				/>
+				<DomainWizard onCreate={onCreateDomain} onCancel={form.close} existingDomains={domains} />
 			)}
 
 			{domains.length === 0 ? (

@@ -60,6 +60,11 @@ for (const [trigger, confirmation] of [
 		await page.getByRole("button", { name: "Fail action", exact: true }).click();
 		await page.getByRole("button", { name: confirmation, exact: true }).click();
 		await expect(page.getByLabel("Confirm count", { exact: true })).toHaveText("2");
+		await page.getByRole("button", { name: "Reject action", exact: true }).click();
+		await expect(page.getByRole("alert")).toHaveText("Action rejected");
+		await page.getByRole("button", { name: confirmation, exact: true }).click();
+		await expect(page.getByRole("alert")).toHaveCount(0);
+		await expect(page.getByLabel("Confirm count", { exact: true })).toHaveText("3");
 		await page.getByRole("button", { name: "Finish action", exact: true }).click();
 		await expect(page.getByRole("button", { name: trigger, exact: true })).toBeVisible();
 	});

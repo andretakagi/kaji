@@ -116,6 +116,10 @@ its own local Vite server on port 4174 and mocks API responses, so it needs no l
 Caddy instance. CI installs Chromium and runs the same suite. Browser automation is
 a development dependency and is not included in the shipped application.
 
+Coverage includes request ordering, confirmation failures and retries, import dialog
+focus, API key status failures, wizard draft preservation and submitted handler
+settings, theme selection, and narrow-screen navigation.
+
 ### Styling
 
 `frontend/src/styles/tokens.css` defines theme colors and shared spacing, typography,

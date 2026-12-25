@@ -8,7 +8,7 @@ import type {
 	StaticResponseConfig,
 } from "../types/domain";
 import { handlerLabels, pathMatchLabels } from "../types/domain";
-import type { WizardData, WizardPath, WizardSubdomain } from "./DomainWizard";
+import type { WizardData, WizardPath, WizardSubdomain } from "./domain-wizard/types";
 
 interface Props {
 	data: WizardData;

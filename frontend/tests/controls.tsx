@@ -30,10 +30,12 @@ function Controls() {
 	const [disabled, setDisabled] = useState(false);
 	const [confirmations, setConfirmations] = useState(0);
 	const confirmRef = useRef<((ok: boolean) => void) | null>(null);
+	const rejectConfirmRef = useRef<((error: Error) => void) | null>(null);
 	const confirm = () => {
 		setConfirmations((n) => n + 1);
-		return new Promise<boolean>((resolve) => {
+		return new Promise<boolean>((resolve, reject) => {
 			confirmRef.current = resolve;
+			rejectConfirmRef.current = reject;
 		});
 	};
 	return (
@@ -79,6 +81,12 @@ function Controls() {
 			</button>
 			<button type="button" onClick={() => confirmRef.current?.(true)}>
 				Finish action
+			</button>
+			<button
+				type="button"
+				onClick={() => rejectConfirmRef.current?.(new Error("Action rejected"))}
+			>
+				Reject action
 			</button>
 		</>
 	);
