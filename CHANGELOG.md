@@ -29,6 +29,7 @@ All notable changes to Kaji are documented in this file.
 - Log category toggles on the Default Log card (previously "Caddy System Log"), controlling which Caddy log categories are written.
 
 ### Fixed
+- Handler and method selectors wrap to fit narrow screens instead of widening the page.
 - Older background requests no longer replace newer edits or results from a different log filter.
 - Confirmation buttons prevent duplicate actions, respect disabled controls, and stay open after a failed action so it can be retried.
 - Import confirmation keeps keyboard focus inside the dialog, supports Escape, and returns focus when dismissed.
