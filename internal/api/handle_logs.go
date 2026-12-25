@@ -95,6 +95,11 @@ func handleLogStream(store *config.ConfigStore) http.HandlerFunc {
 			return
 		}
 
+		if err := http.NewResponseController(w).SetWriteDeadline(time.Time{}); err != nil && !errors.Is(err, http.ErrNotSupported) {
+			writeError(w, "failed to start log stream", http.StatusInternalServerError)
+			return
+		}
+
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.Header().Set("Cache-Control", "no-cache")
 		w.Header().Set("Connection", "keep-alive")

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bufio"
 	"bytes"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -8,6 +9,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strconv"
 	"testing"
 	"time"
@@ -16,6 +19,68 @@ import (
 	"github.com/andretakagi/kaji/internal/config"
 	"github.com/andretakagi/kaji/internal/export"
 )
+
+func TestAuthenticatedHealthCheck(t *testing.T) {
+	th := newTestHarness(t)
+	if err := th.store.Update(func(c config.AppConfig) (*config.AppConfig, error) {
+		c.AuthEnabled = true
+		c.PasswordHash = "test-hash"
+		c.SessionSecret = "test-secret"
+		return &c, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, method := range []string{http.MethodGet, http.MethodHead} {
+		rec := httptest.NewRecorder()
+		th.handler.ServeHTTP(rec, httptest.NewRequest(method, "/api/caddy/status", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("health check %s: %d", method, rec.Code)
+		}
+	}
+	for _, path := range []string{"/api/caddy/config", "/api/domains", "/api/caddy/stop"} {
+		rec := httptest.NewRecorder()
+		th.handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, path, nil))
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("protected path %s: %d", path, rec.Code)
+		}
+	}
+}
+
+func TestLogStreamOutlivesServerWriteTimeout(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "access.log")
+	if err := os.WriteFile(path, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.DefaultConfig()
+	cfg.LogFile = path
+	srv := httptest.NewUnstartedServer(accessLog(handleLogStream(config.NewStore(cfg))))
+	srv.Config.WriteTimeout = 25 * time.Millisecond
+	srv.Start()
+	defer srv.Close()
+	client := &http.Client{Timeout: 3 * time.Second}
+	resp, err := client.Get(srv.URL + "/api/logs/stream")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	time.Sleep(100 * time.Millisecond)
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.WriteString("{\"msg\":\"after deadline\"}\n")
+	f.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	line, err := bufio.NewReader(resp.Body).ReadString('\n')
+	if err != nil {
+		t.Fatalf("stream closed after write timeout: %v", err)
+	}
+	if line != "data: {\"msg\":\"after deadline\"}\n" {
+		t.Fatalf("unexpected event: %q", line)
+	}
+}
 
 // okHandler is a minimal handler that writes 200 OK.
 var okHandler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

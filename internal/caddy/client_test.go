@@ -1006,6 +1006,26 @@ func TestClientValidateConfigNotJSON(t *testing.T) {
 	}
 }
 
+func TestClientValidateConfigRejectsAdminChangesBeforeLoad(t *testing.T) {
+	for _, candidate := range []string{
+		`{"admin":{"listen":"localhost:2020"}}`,
+		`{"admin":{"disabled":true}}`,
+		`{"admin":{"enforce_origin":true,"origins":["elsewhere"]}}`,
+	} {
+		t.Run(candidate, func(t *testing.T) {
+			c := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodGet || r.URL.Path != "/config/" {
+					t.Errorf("unexpected live mutation: %s %s", r.Method, r.URL.Path)
+				}
+				w.Write([]byte(`{"apps":{}}`))
+			}))
+			if err := c.ValidateConfig([]byte(candidate)); err == nil || !strings.Contains(err.Error(), "admin settings") {
+				t.Fatalf("expected admin settings error, got %v", err)
+			}
+		})
+	}
+}
+
 func TestExtractReviewDomainsSkipsNoHost(t *testing.T) {
 	// A route with no match/host should be skipped
 	raw := json.RawMessage(`{"apps":{"http":{"servers":{"srv0":{"routes":[{"handle":[]}]}}}}}`)

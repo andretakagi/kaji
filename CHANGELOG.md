@@ -28,6 +28,14 @@ All notable changes to Kaji are documented in this file.
 - Log category toggles on the Default Log card (previously "Caddy System Log"), controlling which Caddy log categories are written.
 
 ### Fixed
+- Disabling a domain, subdomain, rule, or path now removes its live route from Caddy.
+- Path routes take precedence over their domain's default handler, including after edits. More specific prefixes take precedence over broader prefixes.
+- Clearing an IP whitelist that protects an enabled route is rejected instead of opening the service to everyone.
+- Failed route edits restore the previous app and Caddy configuration instead of leaving partially applied changes.
+- Invalid or unreadable app configuration stops startup instead of silently disabling authentication. Config saves replace the file atomically.
+- Imports that change Caddy's admin settings are rejected before loading, preventing loss of management access.
+- Docker health checks work when password authentication is enabled.
+- Live log streams stay connected beyond the server's normal response timeout.
 - Log viewer connection indicator stayed stuck on "Reconnecting..." after a transient disconnect on an idle proxy. The stream was actually reconnecting, but the status only cleared when a new log line arrived.
 - Handler picker in the rule editor showed a plain dropdown instead of the pill toggle used everywhere else.
 

@@ -182,8 +182,11 @@ func LoadFrom(path string) (*AppConfig, error) {
 		return nil, fmt.Errorf("reading config file %s: %w", path, err)
 	}
 	cfg := DefaultConfig()
-	if err := json.Unmarshal(data, cfg); err != nil {
+	if err := json.Unmarshal(data, &cfg); err != nil {
 		return nil, fmt.Errorf("parsing config file %s: %w", path, err)
+	}
+	if cfg == nil {
+		return nil, fmt.Errorf("config file %s must contain a JSON object", path)
 	}
 	if v := os.Getenv("CADDY_LOG_DIR"); v != "" {
 		if v[len(v)-1] != '/' {
@@ -251,7 +254,23 @@ func SaveTo(cfg *AppConfig, path string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		return fmt.Errorf("creating config directory: %w", err)
 	}
-	return os.WriteFile(path, data, 0600)
+	f, err := os.CreateTemp(filepath.Dir(path), ".kaji-config-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), path)
 }
 
 // ConfigStore provides concurrent-safe access to AppConfig. Reads are lock-free
@@ -282,7 +301,7 @@ func (s *ConfigStore) Get() *AppConfig {
 	return s.p.Load()
 }
 
-// Update applies fn to a value copy of the current config, validates the result,
+// Update applies fn to an isolated copy of the current config, validates the result,
 // persists to disk (if the store has a path), then swaps the in-memory pointer.
 // The mutex ensures only one writer runs at a time.
 func (s *ConfigStore) Update(fn func(current AppConfig) (*AppConfig, error)) error {
@@ -290,7 +309,15 @@ func (s *ConfigStore) Update(fn func(current AppConfig) (*AppConfig, error)) err
 	defer s.mu.Unlock()
 
 	old := s.p.Load()
-	next, err := fn(*old)
+	data, err := json.Marshal(old)
+	if err != nil {
+		return fmt.Errorf("copying config: %w", err)
+	}
+	var current AppConfig
+	if err := json.Unmarshal(data, &current); err != nil {
+		return fmt.Errorf("copying config: %w", err)
+	}
+	next, err := fn(current)
 	if err != nil {
 		return fmt.Errorf("applying config update: %w", err)
 	}

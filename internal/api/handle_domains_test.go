@@ -7,8 +7,52 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/andretakagi/kaji/internal/caddy"
 	"github.com/andretakagi/kaji/internal/config"
 )
+
+func TestEmptyActiveWhitelistRestoresAppConfig(t *testing.T) {
+	th := newTestHarness(t)
+	cc := caddy.NewClient(func() string { return th.caddySrv.URL })
+	err := mutateAndSync(th.store, cc, func(c config.AppConfig) (*config.AppConfig, error) {
+		c.IPLists = []config.IPList{{ID: "allowed", Name: "Home", Type: "whitelist", IPs: []string{"192.0.2.1"}}}
+		c.Domains = []config.Domain{{
+			ID: "dom_private", Name: "private.example.com", Enabled: true,
+			Toggles: caddy.DomainToggles{IPFiltering: caddy.IPFilteringOpts{Enabled: true, ListID: "allowed"}},
+			Rule:    config.Rule{Enabled: true, HandlerType: "static_response", HandlerConfig: json.RawMessage(`{"status_code":"200"}`)},
+		}}
+		return &c, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := cc.GetConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	th.handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPut, "/api/ip-lists/allowed", strings.NewReader(`{"name":"Home","ips":[],"children":[]}`)))
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "whitelist cannot be empty") {
+		t.Fatalf("empty allowlist: status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if ips := th.store.Get().IPLists[0].IPs; len(ips) != 1 || ips[0] != "192.0.2.1" {
+		t.Fatalf("allowlist was not rolled back: %v", ips)
+	}
+	saved, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(saved.IPLists[0].IPs) != 1 {
+		t.Fatal("rollback was not saved to disk")
+	}
+	after, err := cc.GetConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(after) != string(before) {
+		t.Fatal("rejected edit changed live Caddy config")
+	}
+}
 
 // createDomain posts to /api/domains/full and returns the recorder.
 func createDomain(t *testing.T, th *testHarness, body string) *httptest.ResponseRecorder {
