@@ -37,5 +37,5 @@ listed here for attribution.
 | @types/react 19.3.4 | MIT |
 | @types/react-dom 19.3.0 | MIT |
 | @vitejs/plugin-react 6.4.0 | MIT |
-| typescript | Apache-2.0 |
+| typescript 7.1.2 | Apache-2.0 |
 | vite 8.4.6 | MIT |
