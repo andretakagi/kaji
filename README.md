@@ -121,6 +121,11 @@ Frontend runs on `:5173` with API requests proxied to the Go backend on `:8080`.
 | Styling | Vanilla CSS |
 | Linting | Biome 2.6.12 (frontend), gofmt + go vet (backend) |
 
+Docker and release builds pin fixes for Caddy's indirect dependencies:
+`x/net` 0.65.0, `x/crypto` 0.62.0, `klauspost/compress` 1.20.2,
+and OpenTelemetry SDK, SDK/log, and trace 1.48.0. Keep the `--replace`
+arguments in `Dockerfile` and `.github/workflows/release.yml` in sync.
+
 ## License
 
 [MIT](LICENSE)

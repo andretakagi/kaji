@@ -16,6 +16,17 @@ listed here for attribution.
 | Caddy 2.11.9 | Apache-2.0 |
 | github.com/caddy-dns/cloudflare 0.2.4 | MIT |
 
+### Pinned Caddy Indirect Dependencies
+
+| Package | License |
+|---------|---------|
+| golang.org/x/net 0.65.0 | BSD-3-Clause |
+| golang.org/x/crypto 0.62.0 | BSD-3-Clause |
+| github.com/klauspost/compress 1.20.2 | BSD-3-Clause |
+| go.opentelemetry.io/otel/sdk 1.48.0 | Apache-2.0 |
+| go.opentelemetry.io/otel/sdk/log 1.48.0 | Apache-2.0 |
+| go.opentelemetry.io/otel/trace 1.48.0 | Apache-2.0 |
+
 ## Frontend Dependencies
 
 | Package | License |

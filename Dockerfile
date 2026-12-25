@@ -8,6 +8,12 @@ RUN CADDY_VERSION=$(cat /tmp/.caddy-version) \
     && go install github.com/caddyserver/xcaddy/cmd/xcaddy@v0.4.7 \
     && CGO_ENABLED=0 GOOS=linux GOARCH="${TARGETARCH}" xcaddy build "v${CADDY_VERSION}" \
         --with "github.com/caddy-dns/cloudflare@v${CLOUDFLARE_DNS_VERSION}" \
+        --replace golang.org/x/net=golang.org/x/net@v0.65.0 \
+        --replace golang.org/x/crypto=golang.org/x/crypto@v0.62.0 \
+        --replace github.com/klauspost/compress=github.com/klauspost/compress@v1.20.2 \
+        --replace go.opentelemetry.io/otel/sdk=go.opentelemetry.io/otel/sdk@v1.48.0 \
+        --replace go.opentelemetry.io/otel/sdk/log=go.opentelemetry.io/otel/sdk/log@v1.48.0 \
+        --replace go.opentelemetry.io/otel/trace=go.opentelemetry.io/otel/trace@v1.48.0 \
         --output /usr/bin/caddy \
     && rm -rf /go/pkg/mod /root/.cache/go-build
 
@@ -32,11 +38,12 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build -ldflags "-X main.ver
 
 # Stage 4: Final image
 FROM alpine:3.25.1
-RUN apk add --no-cache ca-certificates=20261020-r0 libcap=2.78-r1
+RUN addgroup -S -g 101 kaji && adduser -S -u 100 -G kaji kaji
+RUN apk add --no-cache ca-certificates=20261020-r0 libcap=2.78-r1 \
+    busybox=1.38.0-r13 busybox-binsh=1.38.0-r13 ssl_client=1.38.0-r13
 COPY --from=caddy /usr/bin/caddy /usr/local/bin/caddy
 COPY --from=builder /build/kaji /usr/local/bin/kaji
 RUN setcap cap_net_bind_service=+ep /usr/local/bin/caddy
-RUN addgroup -S -g 101 kaji && adduser -S -u 100 -G kaji kaji
 RUN mkdir -p /etc/caddy /data /config /etc/caddy-gui /var/log/caddy \
     && chown -R kaji:kaji /etc/caddy /data /config /etc/caddy-gui /var/log/caddy
 ENV CADDY_GUI_MODE=docker

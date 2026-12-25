@@ -77,6 +77,12 @@ jobs:
             echo "Building ${output}..."
             GOOS="${os}" GOARCH="${arch}" xcaddy build "v${CADDY_VERSION}" \
               --with "github.com/caddy-dns/cloudflare@v${CLOUDFLARE_DNS_VERSION}" \
+              --replace golang.org/x/net=golang.org/x/net@v0.65.0 \
+              --replace golang.org/x/crypto=golang.org/x/crypto@v0.62.0 \
+              --replace github.com/klauspost/compress=github.com/klauspost/compress@v1.20.2 \
+              --replace go.opentelemetry.io/otel/sdk=go.opentelemetry.io/otel/sdk@v1.48.0 \
+              --replace go.opentelemetry.io/otel/sdk/log=go.opentelemetry.io/otel/sdk/log@v1.48.0 \
+              --replace go.opentelemetry.io/otel/trace=go.opentelemetry.io/otel/trace@v1.48.0 \
               --output "${output}"
           done
 
