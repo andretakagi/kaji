@@ -109,6 +109,13 @@ go run .
 
 Frontend runs on `:5173` with API requests proxied to the Go backend on `:8080`.
 
+### Frontend tests
+
+Run `cd frontend && bun run test` with Chrome installed. The Playwright suite starts
+its own local Vite server on port 4174 and mocks API responses, so it needs no live
+Caddy instance. CI installs Chromium and runs the same suite. Browser automation is
+a development dependency and is not included in the shipped application.
+
 ### Styling
 
 `frontend/src/styles/tokens.css` defines theme colors and shared spacing, typography,
@@ -134,6 +141,7 @@ base rules. Run `bunx @biomejs/biome check .` from `frontend/` to check the casc
 | Bundled proxy | Caddy 2.11.9 with Cloudflare DNS 0.2.4 |
 | Container runtime | Alpine 3.25.1 |
 | Styling | Vanilla CSS |
+| Browser tests | Playwright 1.66.1 |
 | Linting | Biome 2.6.12 (frontend), gofmt + go vet (backend) |
 
 Docker and release builds pin fixes for Caddy's indirect dependencies:
