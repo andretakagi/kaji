@@ -3862,7 +3862,7 @@ input:disabled + .toggle-slider {
 @media (max-width: 640px) {
 	/* App shell */
 	.app {
-		padding: 0 0.875rem calc(env(safe-area-inset-bottom, 0px) + 3.75rem);
+		padding: 0 0.875rem calc(env(safe-area-inset-bottom, 0px) + 4.75rem);
 	}
 
 	.app-header {
@@ -3910,6 +3910,17 @@ input:disabled + .toggle-slider {
 		transition:
 			color 0.15s,
 			background 0.15s;
+	}
+
+	@media (max-width: 380px) {
+		.app {
+			padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 6.75rem);
+		}
+
+		.app-nav-mobile {
+			display: grid;
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+		}
 	}
 
 	.app-nav-mobile button:active:not(.active) {

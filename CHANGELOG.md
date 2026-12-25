@@ -29,6 +29,11 @@ All notable changes to Kaji are documented in this file.
 - Log category toggles on the Default Log card (previously "Caddy System Log"), controlling which Caddy log categories are written.
 
 ### Fixed
+- Failed domain creation keeps the draft open so it can be corrected or retried.
+- Keyboard navigation skips controls inside collapsed cards.
+- Bottom navigation fits narrow phone screens without clipping Settings.
+- Temporary loading errors clear automatically when polling succeeds again.
+- Theme selectors match the displayed theme. New browsers consistently start in dark mode.
 - Disabling a domain, subdomain, rule, or path now removes its live route from Caddy.
 - Path routes take precedence over their domain's default handler, including after edits. More specific prefixes take precedence over broader prefixes.
 - Clearing an IP whitelist that protects an enabled route is rejected instead of opening the service to everyone.

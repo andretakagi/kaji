@@ -33,7 +33,9 @@ import { Toggle } from "./Toggle";
 import TrustedProxiesSection from "./TrustedProxiesSection";
 
 function AppearanceSection() {
-	const [theme, setTheme] = useState(() => localStorage.getItem("theme") || "dark");
+	const [theme, setTheme] = useState(() =>
+		document.documentElement.dataset.theme === "light" ? "light" : "dark",
+	);
 
 	const applyTheme = (t: "dark" | "light") => {
 		setTheme(t);

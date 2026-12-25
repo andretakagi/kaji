@@ -26,8 +26,9 @@ export default function DomainList() {
 	const form = useFormToggle();
 
 	async function onCreateDomain(req: Parameters<typeof handleCreate>[0]) {
-		await handleCreate(req);
-		form.close();
+		if (await handleCreate(req)) {
+			form.close();
+		}
 	}
 
 	if (loading) {

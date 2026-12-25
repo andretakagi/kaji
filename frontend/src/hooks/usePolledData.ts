@@ -25,6 +25,7 @@ export function usePolledData<T>({
 	const load = useCallback(async () => {
 		try {
 			const result = await fetcherRef.current();
+			setError("");
 			setData((prev) => {
 				if (deepEqual(prev, result)) return prev;
 				return result;
