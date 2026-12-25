@@ -437,7 +437,7 @@ export default function RuleCard({
 							</div>
 						)}
 
-						<div className="form-row" style={{ justifyContent: "flex-end", gap: "0.5rem" }}>
+						<div className="form-row form-actions">
 							<button
 								type="button"
 								className="btn btn-ghost"
@@ -480,7 +480,7 @@ export default function RuleCard({
 							)}
 						</div>
 
-						<div className="form-row" style={{ justifyContent: "flex-end", gap: "0.5rem" }}>
+						<div className="form-row form-actions">
 							<button
 								type="button"
 								className="btn btn-primary"

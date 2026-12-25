@@ -769,8 +769,7 @@ function StepHTTPSContent({
 					<>
 						<input
 							type="password"
-							className={dnsError ? "input-error" : ""}
-							style={{ marginTop: "0.5rem" }}
+							className={cn("setup-dns-token", dnsError && "input-error")}
 							value={data.dnsToken}
 							onChange={(e) => update("dnsToken", e.target.value)}
 							placeholder="Cloudflare API token"

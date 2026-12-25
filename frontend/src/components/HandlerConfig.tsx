@@ -580,8 +580,7 @@ function StaticResponseSection({
 						))}
 						<button
 							type="button"
-							className="btn btn-primary"
-							style={{ alignSelf: "flex-start" }}
+							className="btn btn-primary handler-add-btn"
 							onClick={() => {
 								nextId.current += 1;
 								syncHeaders([...headerEntries, { id: nextId.current, key: "", value: "" }]);
@@ -944,8 +943,7 @@ function FileServerSection({
 				))}
 				<button
 					type="button"
-					className="btn btn-primary"
-					style={{ alignSelf: "flex-start" }}
+					className="btn btn-primary handler-add-btn"
 					onClick={() => {
 						nextIndexId.current += 1;
 						syncIndex([...indexEntries, { id: nextIndexId.current, value: "" }]);
@@ -983,8 +981,7 @@ function FileServerSection({
 				))}
 				<button
 					type="button"
-					className="btn btn-primary"
-					style={{ alignSelf: "flex-start" }}
+					className="btn btn-primary handler-add-btn"
 					onClick={() => {
 						nextHideId.current += 1;
 						syncHide([...hideEntries, { id: nextHideId.current, value: "" }]);

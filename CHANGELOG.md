@@ -29,6 +29,9 @@ All notable changes to Kaji are documented in this file.
 - Log category toggles on the Default Log card (previously "Caddy System Log"), controlling which Caddy log categories are written.
 
 ### Fixed
+- Domain creation review cards display their intended backgrounds and borders in both themes.
+- Dropdown controls show their arrows with enough space for the selected value.
+- Compact form inputs use the same spacing and text size as their neighboring controls.
 - Failed domain creation keeps the draft open so it can be corrected or retried.
 - Keyboard navigation skips controls inside collapsed cards.
 - Bottom navigation fits narrow phone screens without clipping Settings.

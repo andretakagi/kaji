@@ -78,7 +78,7 @@ export default function SubdomainForm({ onSubmit, onCancel }: SubdomainFormProps
 				</div>
 			)}
 
-			<div className="form-row" style={{ justifyContent: "flex-end", gap: "0.5rem" }}>
+			<div className="form-row form-actions">
 				<button type="button" className="btn btn-ghost" onClick={onCancel} disabled={submitting}>
 					Cancel
 				</button>

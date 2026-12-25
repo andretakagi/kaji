@@ -109,6 +109,21 @@ go run .
 
 Frontend runs on `:5173` with API requests proxied to the Go backend on `:8080`.
 
+### Styling
+
+`frontend/src/styles/tokens.css` defines theme colors and shared spacing, typography,
+radii, borders, shadows, motion, and stacking levels. Dark values live in `:root`;
+light mode overrides the color roles under `[data-theme="light"]`.
+
+Use semantic `--color-*` tokens and the shared scales in `App.css`. Keep static
+styles in CSS classes instead of JSX `style` attributes. Component-specific
+dimensions can stay local. Breakpoints remain literal media queries because CSS
+custom properties cannot be used in media conditions. Fonts and icons stay bundled.
+
+Keep shared selectors easy to override. Use `:where()` for exclusions and state
+conditions that do not need extra specificity, and put state rules after their
+base rules. Run `bunx @biomejs/biome check .` from `frontend/` to check the cascade.
+
 ## Tech Stack
 
 | Layer | Technology |
