@@ -43,8 +43,7 @@ export function RuleDetails({
 			{onEdit && (
 				<button
 					type="button"
-					className="btn btn-primary"
-					style={{ alignSelf: "flex-end" }}
+					className="btn btn-primary rule-edit-btn"
 					onClick={onEdit}
 					disabled={disabled}
 				>

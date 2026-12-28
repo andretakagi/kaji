@@ -5,6 +5,7 @@ All notable changes to Kaji are documented in this file.
 ## [Unreleased]
 
 ### Changed
+- Bundled Caddy updated to 2.11.9.
 - Reverse proxy upstream configuration now starts with a mode selector: Single Upstream or Load Balancer. Single mode shows one upstream field. Load Balancer mode shows a strategy dropdown and a unified upstream list instead of a separate primary upstream with additional upstreams buried under a toggle.
 
 ### Added
@@ -28,6 +29,27 @@ All notable changes to Kaji are documented in this file.
 - Log category toggles on the Default Log card (previously "Caddy System Log"), controlling which Caddy log categories are written.
 
 ### Fixed
+- Handler and method selectors wrap to fit narrow screens instead of widening the page.
+- Older background requests no longer replace newer edits or results from a different log filter.
+- Confirmation buttons prevent duplicate actions, respect disabled controls, and stay open after a failed action so it can be retried.
+- Import confirmation keeps keyboard focus inside the dialog, supports Escape, and returns focus when dismissed.
+- API key settings show loading and retry states instead of treating a failed status request as an absent key.
+- Domain creation review cards display their intended backgrounds and borders in both themes.
+- Dropdown controls show their arrows with enough space for the selected value.
+- Compact form inputs use the same spacing and text size as their neighboring controls.
+- Failed domain creation keeps the draft open so it can be corrected or retried.
+- Keyboard navigation skips controls inside collapsed cards.
+- Bottom navigation fits narrow phone screens without clipping Settings.
+- Temporary loading errors clear automatically when polling succeeds again.
+- Theme selectors match the displayed theme. New browsers consistently start in dark mode.
+- Disabling a domain, subdomain, rule, or path now removes its live route from Caddy.
+- Path routes take precedence over their domain's default handler, including after edits. More specific prefixes take precedence over broader prefixes.
+- Clearing an IP whitelist that protects an enabled route is rejected instead of opening the service to everyone.
+- Failed route edits restore the previous app and Caddy configuration instead of leaving partially applied changes.
+- Invalid or unreadable app configuration stops startup instead of silently disabling authentication. Config saves replace the file atomically.
+- Imports that change Caddy's admin settings are rejected before loading, preventing loss of management access.
+- Docker health checks work when password authentication is enabled.
+- Live log streams stay connected beyond the server's normal response timeout.
 - Log viewer connection indicator stayed stuck on "Reconnecting..." after a transient disconnect on an idle proxy. The stream was actually reconnecting, but the status only cleared when a new log line arrived.
 - Handler picker in the rule editor showed a plain dropdown instead of the pill toggle used everywhere else.
 

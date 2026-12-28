@@ -51,6 +51,7 @@ export default function Logs() {
 	const eventSourceRef = useRef<EventSource | null>(null);
 	const reconnectTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 	const debounceRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+	const historyRequestRef = useRef<AbortController | null>(null);
 
 	useEffect(() => {
 		if (debounceRef.current) clearTimeout(debounceRef.current);
@@ -83,6 +84,9 @@ export default function Logs() {
 
 	const fetchHistory = useCallback(async () => {
 		if (!caddyRunning) return;
+		historyRequestRef.current?.abort();
+		const controller = new AbortController();
+		historyRequestRef.current = controller;
 		setLoading(true);
 		try {
 			const range = STATUS_RANGES[statusRange] ?? {};
@@ -92,18 +96,20 @@ export default function Logs() {
 			if (range.min) params.status_min = range.min;
 			if (range.max) params.status_max = range.max;
 
-			const res = await fetchLogs(params);
+			const res = await fetchLogs(params, controller.signal);
+			if (controller.signal.aborted) return;
 			setHistoryEntries(res.entries ?? []);
 			setError("");
 		} catch (err) {
-			setError(getErrorMessage(err, "Failed to load logs"));
+			if (!controller.signal.aborted) setError(getErrorMessage(err, "Failed to load logs"));
 		} finally {
-			setLoading(false);
+			if (!controller.signal.aborted) setLoading(false);
 		}
 	}, [caddyRunning, showCount, level, debouncedHost, statusRange]);
 
 	useEffect(() => {
 		fetchHistory();
+		return () => historyRequestRef.current?.abort();
 	}, [fetchHistory]);
 
 	useEffect(() => {

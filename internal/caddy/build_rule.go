@@ -2,10 +2,13 @@ package caddy
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
 )
+
+var ErrEmptyWhitelist = errors.New("IP whitelist is empty")
 
 type RuleBuildParams struct {
 	RuleID          string
@@ -53,6 +56,9 @@ func BuildRuleDomain(domainName string, rule RuleBuildParams, toggles DomainTogg
 	}
 
 	// IP filtering subroute
+	if ipListType == "whitelist" && len(ipListIPs) == 0 {
+		return nil, ErrEmptyWhitelist
+	}
 	if len(ipListIPs) > 0 && ipListType != "" {
 		matcherKey := ipMatcherKey(ipMatcherType)
 		ipMatcher := map[string]any{

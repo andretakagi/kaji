@@ -1,8 +1,9 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { cn } from "../cn";
+import { type ConfirmAction, useConfirmation } from "../hooks/useConfirmation";
 
 interface ConfirmActionButtonProps {
-	onConfirm: () => Promise<boolean>;
+	onConfirm: ConfirmAction;
 	trigger: ReactNode;
 	confirmLabel?: string;
 	confirmingLabel?: string;
@@ -12,8 +13,6 @@ interface ConfirmActionButtonProps {
 	acting?: boolean;
 	className?: string;
 }
-
-const DISMISS_DELAY = 2000;
 
 export function ConfirmActionButton({
 	onConfirm,
@@ -26,26 +25,11 @@ export function ConfirmActionButton({
 	acting,
 	className,
 }: ConfirmActionButtonProps) {
-	const [confirming, setConfirming] = useState(false);
-	const [failed, setFailed] = useState(false);
-	const dismissTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-	const isActing = acting ?? false;
-
-	useEffect(() => {
-		return () => clearTimeout(dismissTimer.current);
-	}, []);
-
-	const handleConfirm = async () => {
-		try {
-			await onConfirm();
-		} catch (_) {
-			setFailed(true);
-			dismissTimer.current = setTimeout(() => {
-				setConfirming(false);
-				setFailed(false);
-			}, DISMISS_DELAY);
-		}
-	};
+	const { confirming, busy, error, confirm, cancel, open } = useConfirmation(
+		onConfirm,
+		disabled,
+		acting,
+	);
 
 	if (confirming) {
 		return (
@@ -53,14 +37,15 @@ export function ConfirmActionButton({
 				<button
 					type="button"
 					className={`btn btn-${variant} btn-sm`}
-					onClick={handleConfirm}
-					disabled={isActing || failed}
+					onClick={confirm}
+					disabled={disabled || busy}
 				>
-					{isActing && confirmingLabel ? confirmingLabel : confirmLabel}
+					{busy && confirmingLabel ? confirmingLabel : confirmLabel}
 				</button>
-				<button type="button" className="btn btn-ghost btn-sm" onClick={() => setConfirming(false)}>
+				<button type="button" className="btn btn-ghost btn-sm" onClick={cancel} disabled={busy}>
 					{cancelLabel}
 				</button>
+				{error && <span role="alert">{error}</span>}
 			</span>
 		);
 	}
@@ -69,8 +54,8 @@ export function ConfirmActionButton({
 		<button
 			type="button"
 			className={cn("btn", `btn-${variant}`, "btn-sm", className)}
-			onClick={() => setConfirming(true)}
-			disabled={disabled}
+			onClick={open}
+			disabled={disabled || busy}
 		>
 			{trigger}
 		</button>

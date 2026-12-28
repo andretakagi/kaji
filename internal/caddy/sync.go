@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
 )
 
 type SyncRule struct {
@@ -273,10 +274,9 @@ func resolveToggleIPs(toggles DomainToggles, resolveIPs func(string) ([]string, 
 	return ips, typ, nil
 }
 
-// DiffDomains compares desired state against current Caddy state. Domains in
-// current but not in desired are deleted unless they appear in disabledIDs
-// (which protects disabled rules from being treated as orphans).
-func DiffDomains(desired, current map[string]json.RawMessage, disabledIDs map[string]bool) (adds, updates map[string]json.RawMessage, deletes []string) {
+// DiffDomains compares desired state against current Caddy state. Disabled
+// routes remain in the app config, but must be removed from the live proxy.
+func DiffDomains(desired, current map[string]json.RawMessage) (adds, updates map[string]json.RawMessage, deletes []string) {
 	adds = make(map[string]json.RawMessage)
 	updates = make(map[string]json.RawMessage)
 
@@ -295,61 +295,11 @@ func DiffDomains(desired, current map[string]json.RawMessage, disabledIDs map[st
 		if _, inDesired := desired[id]; inDesired {
 			continue
 		}
-		if disabledIDs[id] {
-			continue
-		}
 		deletes = append(deletes, id)
 	}
 
 	sort.Strings(deletes)
 	return adds, updates, deletes
-}
-
-// CollectDisabledIDs returns the set of CaddyDomainIDs for entries that are
-// disabled (domain-level, rule-level, or by a disabled parent). These IDs are
-// protected from deletion during sync. Entries with HandlerType "none" are
-// skipped because they are intentionally absent from Caddy.
-// Skip routes (kaji_logskip_*) follow the same disabled/enabled status as their
-// parent domain or subdomain.
-func CollectDisabledIDs(domains []SyncDomain) map[string]bool {
-	ids := make(map[string]bool)
-	for _, dom := range domains {
-		if dom.Rule.HandlerType != "" && dom.Rule.HandlerType != "none" {
-			if !dom.Enabled || !dom.Rule.Enabled {
-				ids[CaddyDomainID(dom.ID)] = true
-			}
-		}
-		if !dom.Enabled {
-			ids["kaji_logskip_"+dom.ID] = true
-		}
-		for _, p := range dom.Paths {
-			if p.Rule.HandlerType == "" || p.Rule.HandlerType == "none" {
-				continue
-			}
-			if !dom.Enabled || !p.Enabled {
-				ids[CaddyDomainID(p.ID)] = true
-			}
-		}
-		for _, sub := range dom.Subdomains {
-			if sub.Rule.HandlerType != "" && sub.Rule.HandlerType != "none" {
-				if !dom.Enabled || !sub.Enabled || !sub.Rule.Enabled {
-					ids[CaddyDomainID(sub.ID)] = true
-				}
-			}
-			if !dom.Enabled || !sub.Enabled {
-				ids["kaji_logskip_"+sub.ID] = true
-			}
-			for _, p := range sub.Paths {
-				if p.Rule.HandlerType == "" || p.Rule.HandlerType == "none" {
-					continue
-				}
-				if !dom.Enabled || !sub.Enabled || !p.Enabled {
-					ids[CaddyDomainID(p.ID)] = true
-				}
-			}
-		}
-	}
-	return ids
 }
 
 // CollectAccessLogState returns hostname-to-sink mappings for all enabled
@@ -439,14 +389,35 @@ func ReadCurrentKajiDomains(cc *Client) (map[string]json.RawMessage, string, []s
 	return routes, serverName, order, nil
 }
 
-// SyncDomains orchestrates a full sync: builds desired state from domains,
-// reads current kaji domains from Caddy, diffs, and applies changes.
+var syncMu sync.Mutex
+
+// SyncDomains restores the running config if any step of a sync fails.
 func SyncDomains(cc *Client, domains []SyncDomain, resolveIPs func(string) ([]string, string, error), logSkipRules map[string]LogSkipRule, forwardAuthCfg *ForwardAuthConfig) (*SyncResult, error) {
+	syncMu.Lock()
+	defer syncMu.Unlock()
+
 	desired, err := BuildDesiredState(domains, resolveIPs, logSkipRules, forwardAuthCfg)
 	if err != nil {
 		return nil, fmt.Errorf("building desired state: %w", err)
 	}
+	previous, err := cc.GetConfig()
+	if err != nil {
+		return nil, fmt.Errorf("capturing config before sync: %w", err)
+	}
+	result, err := syncDomains(cc, domains, desired)
+	if err != nil {
+		if previous == nil {
+			previous = json.RawMessage(`{}`)
+		}
+		if rollbackErr := cc.LoadConfig(previous); rollbackErr != nil {
+			return result, fmt.Errorf("%w; restoring previous Caddy config also failed: %v", err, rollbackErr)
+		}
+		return &SyncResult{}, err
+	}
+	return result, nil
+}
 
+func syncDomains(cc *Client, domains []SyncDomain, desired map[string]json.RawMessage) (*SyncResult, error) {
 	current, serverName, order, err := ReadCurrentKajiDomains(cc)
 	if err != nil {
 		return nil, fmt.Errorf("reading current state: %w", err)
@@ -456,8 +427,7 @@ func SyncDomains(cc *Client, domains []SyncDomain, resolveIPs func(string) ([]st
 		serverName = "srv0"
 	}
 
-	disabledIDs := CollectDisabledIDs(domains)
-	adds, updates, deletes := DiffDomains(desired, current, disabledIDs)
+	adds, updates, deletes := DiffDomains(desired, current)
 
 	const skipPrefix = "kaji_logskip_"
 
@@ -565,7 +535,85 @@ func SyncDomains(cc *Client, domains []SyncDomain, resolveIPs func(string) ([]st
 		_ = cc.DeleteHandleErrors(serverName)
 	}
 
+	if err := orderRoutes(cc, domains); err != nil {
+		return result, err
+	}
 	return result, nil
+}
+
+// Reorder managed routes in their existing slots, leaving imported routes in place.
+func orderRoutes(cc *Client, domains []SyncDomain) error {
+	type hostRoutes struct {
+		name  string
+		id    string
+		paths []SyncPath
+	}
+	var hosts []hostRoutes
+	for _, dom := range domains {
+		hosts = append(hosts, hostRoutes{dom.Name, dom.ID, dom.Paths})
+		for _, sub := range dom.Subdomains {
+			hosts = append(hosts, hostRoutes{sub.Name + "." + dom.Name, sub.ID, sub.Paths})
+		}
+	}
+	sort.SliceStable(hosts, func(i, j int) bool {
+		return strings.Count(hosts[i].name, "*") < strings.Count(hosts[j].name, "*")
+	})
+	ranks := make(map[string]int)
+	for _, host := range hosts {
+		ranks["kaji_logskip_"+host.id] = len(ranks)
+	}
+	for _, host := range hosts {
+		for _, path := range sortPaths(host.paths) {
+			ranks[CaddyDomainID(path.ID)] = len(ranks)
+		}
+		ranks[CaddyDomainID(host.id)] = len(ranks)
+	}
+	raw, err := cc.GetConfig()
+	if err != nil {
+		return err
+	}
+	if raw == nil {
+		return nil
+	}
+	var cfg caddyConfigPartial
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		return err
+	}
+	for server, srv := range cfg.Apps.HTTP.Servers {
+		type rankedRoute struct {
+			rank int
+			raw  json.RawMessage
+		}
+		var positions []int
+		var managed []rankedRoute
+		for i, route := range srv.Routes {
+			var meta struct {
+				ID string `json:"@id"`
+			}
+			if err := json.Unmarshal(route, &meta); err != nil {
+				return err
+			}
+			if rank, ok := ranks[meta.ID]; ok {
+				positions = append(positions, i)
+				managed = append(managed, rankedRoute{rank, route})
+			}
+		}
+		if sort.SliceIsSorted(managed, func(i, j int) bool { return managed[i].rank < managed[j].rank }) {
+			continue
+		}
+		sort.SliceStable(managed, func(i, j int) bool { return managed[i].rank < managed[j].rank })
+		for i, route := range managed {
+			srv.Routes[positions[i]] = route.raw
+		}
+		data, err := json.Marshal(srv.Routes)
+		if err != nil {
+			return err
+		}
+		if err := cc.PatchConfigPath(serverCaddyRoutesPath(server), data); err != nil {
+			return fmt.Errorf("ordering routes: %w", err)
+		}
+	}
+	return nil
 }
 
 // sortPaths returns a copy of paths sorted by match specificity. Exact paths
@@ -574,7 +622,17 @@ func sortPaths(paths []SyncPath) []SyncPath {
 	sorted := make([]SyncPath, len(paths))
 	copy(sorted, paths)
 	sort.SliceStable(sorted, func(i, j int) bool {
-		return pathPriority(sorted[i]) > pathPriority(sorted[j])
+		a, b := sorted[i], sorted[j]
+		if pathPriority(a) != pathPriority(b) {
+			return pathPriority(a) > pathPriority(b)
+		}
+		if a.PathMatch == "prefix" && len(a.MatchValue) != len(b.MatchValue) {
+			return len(a.MatchValue) > len(b.MatchValue)
+		}
+		if a.PathMatch == b.PathMatch && a.MatchValue == b.MatchValue {
+			return len(a.MethodMatch) > 0 && len(b.MethodMatch) == 0
+		}
+		return false
 	})
 	return sorted
 }

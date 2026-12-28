@@ -269,13 +269,33 @@ var ErrValidationRollbackFailed = errors.New("config validation passed but rollb
 // previous config. If Caddy rejects the candidate, the running config is unchanged.
 func (c *Client) ValidateConfig(configJSON []byte) error {
 	var obj map[string]json.RawMessage
-	if err := json.Unmarshal(configJSON, &obj); err != nil {
+	if err := json.Unmarshal(configJSON, &obj); err != nil || obj == nil {
 		return fmt.Errorf("invalid caddy config: not a JSON object")
 	}
 
 	current, err := c.GetConfig()
 	if err != nil {
 		return fmt.Errorf("reading current config for validation: %w", err)
+	}
+	if current == nil {
+		current = json.RawMessage(`{}`)
+	}
+
+	var live map[string]json.RawMessage
+	if err := json.Unmarshal(current, &live); err != nil {
+		return fmt.Errorf("reading current admin settings: %w", err)
+	}
+	// Loading a different admin configuration can disconnect the client before
+	// it can restore the running configuration.
+	candidateAdmin, liveAdmin := obj["admin"], live["admin"]
+	if len(candidateAdmin) == 0 || string(bytes.TrimSpace(candidateAdmin)) == "null" {
+		candidateAdmin = json.RawMessage(`{}`)
+	}
+	if len(liveAdmin) == 0 || string(bytes.TrimSpace(liveAdmin)) == "null" {
+		liveAdmin = json.RawMessage(`{}`)
+	}
+	if !jsonEqual(candidateAdmin, liveAdmin) {
+		return fmt.Errorf("import cannot change Caddy admin settings; keep the current admin configuration")
 	}
 
 	if err := c.LoadConfig(configJSON); err != nil {

@@ -314,6 +314,10 @@ func parseIntParam(w http.ResponseWriter, q url.Values, name string, min, max in
 
 func caddyError(w http.ResponseWriter, handler string, err error) {
 	log.Printf("%s: %v", handler, err)
+	if errors.Is(err, caddy.ErrEmptyWhitelist) {
+		writeError(w, "An active IP whitelist cannot be empty. Add an address or disable IP filtering.", http.StatusBadRequest)
+		return
+	}
 	var msg string
 	switch {
 	case errors.Is(err, caddy.ErrConnectionRefused):

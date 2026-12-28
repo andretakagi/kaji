@@ -334,8 +334,8 @@ function StepIndicator({ current, labels }: { current: number; labels: string[] 
 }
 
 function StepTheme() {
-	const [theme, setTheme] = useState<"dark" | "light">(
-		() => (localStorage.getItem("theme") as "dark" | "light") || "dark",
+	const [theme, setTheme] = useState<"dark" | "light">(() =>
+		document.documentElement.dataset.theme === "light" ? "light" : "dark",
 	);
 
 	const applyTheme = (t: "dark" | "light") => {
@@ -769,8 +769,7 @@ function StepHTTPSContent({
 					<>
 						<input
 							type="password"
-							className={dnsError ? "input-error" : ""}
-							style={{ marginTop: "0.5rem" }}
+							className={cn("setup-dns-token", dnsError && "input-error")}
 							value={data.dnsToken}
 							onChange={(e) => update("dnsToken", e.target.value)}
 							placeholder="Cloudflare API token"

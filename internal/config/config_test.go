@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -8,6 +9,71 @@ import (
 	"sync"
 	"testing"
 )
+
+func TestUpdateIsolatesNestedConfig(t *testing.T) {
+	for _, fail := range []bool{false, true} {
+		t.Run(fmt.Sprintf("fail=%v", fail), func(t *testing.T) {
+			cfg := DefaultConfig()
+			cfg.Domains = []Domain{{Name: "before.example.com", Rule: Rule{HandlerConfig: json.RawMessage(`{}`)}}}
+			cfg.IPLists = []IPList{{IPs: []string{"192.0.2.1"}}}
+			store := NewStore(cfg)
+			previous := store.Get()
+			err := store.Update(func(c AppConfig) (*AppConfig, error) {
+				c.Domains[0].Name = "after.example.com"
+				c.IPLists[0].IPs[0] = "192.0.2.2"
+				c.Loki.Labels["job"] = "changed"
+				if fail {
+					return nil, fmt.Errorf("rejected edit")
+				}
+				return &c, nil
+			})
+			if (err != nil) != fail {
+				t.Fatalf("Update error = %v", err)
+			}
+			if previous.Domains[0].Name != "before.example.com" || previous.IPLists[0].IPs[0] != "192.0.2.1" || previous.Loki.Labels["job"] != "kaji" {
+				t.Fatal("update modified the previous configuration")
+			}
+			want := "after.example.com"
+			if fail {
+				want = "before.example.com"
+			}
+			if store.Get().Domains[0].Name != want {
+				t.Fatalf("domain = %s, want %s", store.Get().Domains[0].Name, want)
+			}
+		})
+	}
+}
+
+func TestSaveToReplacesFileAtomically(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	cfg := DefaultConfig()
+	if err := SaveTo(cfg, path); err != nil {
+		t.Fatal(err)
+	}
+	old, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer old.Close()
+	cfg.LogFile = "/changed.log"
+	if err := SaveTo(cfg, path); err != nil {
+		t.Fatal(err)
+	}
+	var previous AppConfig
+	if err := json.NewDecoder(old).Decode(&previous); err != nil {
+		t.Fatal(err)
+	}
+	if previous.LogFile == cfg.LogFile {
+		t.Fatal("save overwrote the existing file in place")
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0600 {
+		t.Fatalf("permissions = %v", info.Mode())
+	}
+}
 
 func TestExistsTrue(t *testing.T) {
 	dir := t.TempDir()

@@ -26,8 +26,8 @@ const newPathRule: Rule = {
 
 interface Props {
 	domain: { id: string; name: string; enabled: boolean; auth_mode?: string };
-	onToggleEnabled: (id: string, enabled: boolean) => void;
-	onDelete: (id: string) => void;
+	onToggleEnabled: (id: string, enabled: boolean) => Promise<boolean>;
+	onDelete: (id: string) => Promise<boolean>;
 	saving: boolean;
 }
 
@@ -231,11 +231,11 @@ interface PathGroupProps {
 	subdomains: Subdomain[];
 	onCreateRoot: (req: CreatePathRequest) => Promise<boolean>;
 	onUpdateRoot: (pathId: string, req: UpdatePathRequest) => Promise<boolean>;
-	onDeleteRoot: (pathId: string) => void;
+	onDeleteRoot: (pathId: string) => Promise<boolean>;
 	onToggleRoot: (pathId: string, enabled: boolean) => void;
 	onCreateSub: (subId: string, req: CreatePathRequest) => Promise<boolean>;
 	onUpdateSub: (subId: string, pathId: string, req: UpdatePathRequest) => Promise<boolean>;
-	onDeleteSub: (subId: string, pathId: string) => void;
+	onDeleteSub: (subId: string, pathId: string) => Promise<boolean>;
 	onToggleSub: (subId: string, pathId: string, enabled: boolean) => void;
 	saving: boolean;
 }
@@ -247,7 +247,7 @@ interface PathEntry {
 	parentToggles: DomainToggles;
 	parentEnabled: boolean;
 	onUpdate: (req: UpdatePathRequest) => Promise<boolean>;
-	onDelete: () => void;
+	onDelete: () => Promise<boolean>;
 	onToggle: (enabled: boolean) => void;
 }
 

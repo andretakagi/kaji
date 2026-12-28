@@ -20,6 +20,10 @@ type responseRecorder struct {
 	size   int
 }
 
+func (r *responseRecorder) Unwrap() http.ResponseWriter {
+	return r.ResponseWriter
+}
+
 func (r *responseRecorder) WriteHeader(code int) {
 	r.status = code
 	r.ResponseWriter.WriteHeader(code)
@@ -104,6 +108,7 @@ func hasBearerToken(r *http.Request) bool {
 }
 
 var publicPaths = map[string]bool{
+	"/api/caddy/status": true,
 	"/api/setup/status": true,
 	"/api/auth/login":   true,
 	"/api/auth/status":  true,

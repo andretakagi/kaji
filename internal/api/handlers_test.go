@@ -1629,6 +1629,11 @@ func TestCaddyfileImportParity(t *testing.T) {
 	// --- Settings flow: direct import ---
 	settingsHarness := newTestHarness(t)
 	cookie := sessionCookie(settingsHarness.doSetup(t, "testpass"))
+	// Imports may retain an existing admin address, but cannot change it.
+	cc := caddy.NewClient(func() string { return settingsHarness.caddySrv.URL })
+	if err := cc.SetConfigPath("admin", []byte(`{"listen":"10.0.0.1:2019"}`)); err != nil {
+		t.Fatal(err)
+	}
 
 	importReq := authedRequest(http.MethodPost, "/api/import/caddyfile",
 		jsonBody(map[string]string{"caddyfile": caddyfile}), cookie)
