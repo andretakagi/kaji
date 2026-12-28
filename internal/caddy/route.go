@@ -17,6 +17,8 @@ type DomainParams struct {
 	Toggles         RouteToggles    `json:"toggles"`
 	AdvancedHeaders bool            `json:"-"`
 	Rewrite         *RewriteConfig  `json:"-"`
+	Path            []string        `json:"-"`
+	PathRegexp      string          `json:"-"`
 	IPListIPs       []string        `json:"-"`
 	IPListType      string          `json:"-"`
 	MethodMatch     []string        `json:"-"`
@@ -172,6 +174,10 @@ type ForwardAuthConfig struct {
 	URL      string `json:"url"`
 }
 
+func (p DomainParams) hasPathMatch() bool {
+	return len(p.Path) > 0 || p.PathRegexp != ""
+}
+
 // ParseDomainParams extracts DomainParams from an existing Caddy route JSON.
 // Used to populate the toggle panel from a live domain.
 //
@@ -183,8 +189,12 @@ func ParseDomainParams(raw json.RawMessage) (DomainParams, error) {
 	var route struct {
 		ID    string `json:"@id"`
 		Match []struct {
-			Host   []string `json:"host"`
-			Method []string `json:"method"`
+			Host       []string `json:"host"`
+			Method     []string `json:"method"`
+			Path       []string `json:"path"`
+			PathRegexp *struct {
+				Pattern string `json:"pattern"`
+			} `json:"path_regexp"`
 		} `json:"match"`
 		Handle []json.RawMessage `json:"handle"`
 	}
@@ -199,6 +209,12 @@ func ParseDomainParams(raw json.RawMessage) (DomainParams, error) {
 	}
 	if len(route.Match) > 0 && len(route.Match[0].Method) > 0 {
 		p.MethodMatch = route.Match[0].Method
+	}
+	if len(route.Match) > 0 {
+		p.Path = route.Match[0].Path
+		if route.Match[0].PathRegexp != nil {
+			p.PathRegexp = route.Match[0].PathRegexp.Pattern
+		}
 	}
 
 	handlers := flattenHandlers(route.Handle, &p)
