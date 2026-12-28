@@ -53,6 +53,10 @@ const validateReverseProxy = (rp: ReverseProxyConfig): string | null => {
 	if (stripErr) return stripErr;
 	const prependErr = validatePathPrefix(rp.prepend_path_prefix, "Prepend path prefix");
 	if (prependErr) return prependErr;
+	const hc = rp.health_checks;
+	if (hc.enabled && hc.active.enabled && !hc.active.uri.trim() && !hc.active.port) {
+		return "Active health checks require a path or port";
+	}
 	return null;
 };
 
