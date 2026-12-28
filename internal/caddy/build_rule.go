@@ -33,6 +33,12 @@ func BuildRuleDomain(domainName string, rule RuleBuildParams, toggles DomainTogg
 
 	var handlers []any
 
+	// The path turned off its parent's access log, and logging is chosen per
+	// host, so this route marks its requests as skipped.
+	if logSkip {
+		handlers = append(handlers, map[string]any{"handler": "vars", "log_skip": true})
+	}
+
 	// Force HTTPS subroute
 	if toggles.ForceHTTPS {
 		handlers = append(handlers, map[string]any{

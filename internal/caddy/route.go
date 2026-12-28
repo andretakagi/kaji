@@ -19,6 +19,7 @@ type DomainParams struct {
 	Rewrite         *RewriteConfig  `json:"-"`
 	Path            []string        `json:"-"`
 	PathRegexp      string          `json:"-"`
+	LogSkip         bool            `json:"-"`
 	IPListIPs       []string        `json:"-"`
 	IPListType      string          `json:"-"`
 	MethodMatch     []string        `json:"-"`
@@ -583,6 +584,14 @@ func parseHandlers(handlers []json.RawMessage, p *DomainParams) {
 				if bytes, err := rb.MaxSize.Int64(); err == nil && bytes > 0 {
 					p.Toggles.RequestBodyMaxSize = formatByteSize(bytes)
 				}
+			}
+
+		case "vars":
+			var vars struct {
+				LogSkip bool `json:"log_skip"`
+			}
+			if json.Unmarshal(h, &vars) == nil && vars.LogSkip {
+				p.LogSkip = true
 			}
 
 		case "headers":
