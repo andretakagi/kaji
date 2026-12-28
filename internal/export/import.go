@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/andretakagi/kaji/internal/caddy"
@@ -117,6 +118,9 @@ func ParseZIP(r io.Reader, size int64, runningVersion string) (*Backup, error) {
 		return nil, fmt.Errorf("parsing migrated config: %w", err)
 	}
 	backup.AppConfig.NormalizeSlices()
+	if err := ValidateLogSkipRules(backup.AppConfig.LogSkipRules); err != nil {
+		return nil, err
+	}
 
 	backup.MigrationLog = migrationLog
 
@@ -139,6 +143,10 @@ func ParseZIP(r io.Reader, size int64, runningVersion string) (*Backup, error) {
 }
 
 func Restore(backup *Backup, cc *caddy.Client, store *config.ConfigStore, ss *snapshot.Store, autoSnapshot bool, version string) ([]string, error) {
+	if err := ValidateLogSkipRules(backup.AppConfig.LogSkipRules); err != nil {
+		return nil, err
+	}
+
 	currentConfig, err := cc.GetConfig()
 	if err != nil {
 		return nil, fmt.Errorf("fetching current caddy config for rollback: %w", err)
@@ -338,6 +346,22 @@ func restoreSnapshots(ss *snapshot.Store, data *SnapshotData) error {
 	data.Index.Snapshots = combined
 
 	return ss.ReplaceIndex(data.Index)
+}
+
+// ValidateLogSkipRules applies the skip-rule API's checks to rules that
+// arrive in a backup or snapshot instead of through the API.
+func ValidateLogSkipRules(rules map[string]config.LogSkipConfig) error {
+	sinks := make([]string, 0, len(rules))
+	for sink := range rules {
+		sinks = append(sinks, sink)
+	}
+	slices.Sort(sinks)
+	for _, sink := range sinks {
+		if err := rules[sink].Validate(); err != nil {
+			return fmt.Errorf("log skip rule for %q: %w", sink, err)
+		}
+	}
+	return nil
 }
 
 func ToSyncSkipRules(rules map[string]config.LogSkipConfig) map[string]caddy.LogSkipRule {

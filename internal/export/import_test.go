@@ -962,7 +962,7 @@ func TestRestorePreservesLogSkipRules(t *testing.T) {
 
 	skipRules := map[string]config.LogSkipConfig{
 		"my-sink": {
-			Mode: "conditions",
+			Mode: "basic",
 			Conditions: []config.SkipCondition{
 				{Type: "path", Value: "/health"},
 				{Type: "header", Key: "User-Agent", Value: "kube-probe"},
@@ -994,8 +994,8 @@ func TestRestorePreservesLogSkipRules(t *testing.T) {
 	if !ok {
 		t.Fatal("LogSkipRules missing key 'my-sink'")
 	}
-	if rule.Mode != "conditions" {
-		t.Errorf("rule.Mode = %q, want conditions", rule.Mode)
+	if rule.Mode != "basic" {
+		t.Errorf("rule.Mode = %q, want basic", rule.Mode)
 	}
 	if len(rule.Conditions) != 2 {
 		t.Fatalf("rule.Conditions count = %d, want 2", len(rule.Conditions))
@@ -1016,8 +1016,8 @@ func TestRestorePreservesLogSkipRules(t *testing.T) {
 	if !ok {
 		t.Fatal("ToSyncSkipRules missing key 'my-sink'")
 	}
-	if syncRule.Mode != "conditions" {
-		t.Errorf("syncRule.Mode = %q, want conditions", syncRule.Mode)
+	if syncRule.Mode != "basic" {
+		t.Errorf("syncRule.Mode = %q, want basic", syncRule.Mode)
 	}
 	if len(syncRule.Conditions) != 2 {
 		t.Fatalf("syncRule.Conditions count = %d, want 2", len(syncRule.Conditions))
