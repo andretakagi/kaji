@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -278,14 +279,6 @@ func validateReverseProxyConfig(w http.ResponseWriter, raw json.RawMessage) bool
 		writeError(w, msg, http.StatusBadRequest)
 		return false
 	}
-	if msg := validatePathPrefix(rp.StripPathPrefix, "strip path prefix"); msg != "" {
-		writeError(w, msg, http.StatusBadRequest)
-		return false
-	}
-	if msg := validatePathPrefix(rp.PrependPathPrefix, "prepend path prefix"); msg != "" {
-		writeError(w, msg, http.StatusBadRequest)
-		return false
-	}
 	// Caddy skips active checks that have neither a URI nor a port.
 	hc := rp.HealthChecks
 	if hc.Enabled && hc.Active.Enabled && hc.Active.URI == "" && hc.Active.Port == 0 {
@@ -400,21 +393,90 @@ func validateRule(w http.ResponseWriter, rule updateRuleRequest, allowNone bool)
 		writeError(w, "handler_type cannot be none for a path", http.StatusBadRequest)
 		return false
 	}
+	var ok bool
 	switch rule.HandlerType {
 	case "reverse_proxy":
-		return validateReverseProxyConfig(w, rule.HandlerConfig)
+		ok = validateReverseProxyConfig(w, rule.HandlerConfig)
 	case "static_response":
-		return validateStaticResponseConfig(w, rule.HandlerConfig)
+		ok = validateStaticResponseConfig(w, rule.HandlerConfig)
 	case "redirect":
-		return validateRedirectConfig(w, rule.HandlerConfig)
+		ok = validateRedirectConfig(w, rule.HandlerConfig)
 	case "file_server":
-		return validateFileServerConfig(w, rule.HandlerConfig)
+		ok = validateFileServerConfig(w, rule.HandlerConfig)
 	case "error":
-		return validateErrorConfig(w, rule.HandlerConfig)
+		ok = validateErrorConfig(w, rule.HandlerConfig)
 	default:
 		writeError(w, fmt.Sprintf("unknown handler type: %s", rule.HandlerType), http.StatusBadRequest)
 		return false
 	}
+	if !ok {
+		return false
+	}
+	if caddy.RewriteSupported(rule.HandlerType) {
+		if msg := validateRewrite(rule.Rewrite); msg != "" {
+			writeError(w, msg, http.StatusBadRequest)
+			return false
+		}
+	}
+	return true
+}
+
+func validateRewrite(rw *caddy.RewriteConfig) string {
+	if rw == nil {
+		return ""
+	}
+	switch rw.PathMode {
+	case "":
+		if len(rw.Query) == 0 {
+			return "rewrite needs a path change or a query operation"
+		}
+	case "prefix":
+		if rw.StripPathPrefix == "" && rw.PrependPathPrefix == "" {
+			return "prefix rewrite needs a prefix to strip or prepend"
+		}
+		if msg := validatePathPrefix(rw.StripPathPrefix, "strip path prefix"); msg != "" {
+			return msg
+		}
+		if msg := validatePathPrefix(rw.PrependPathPrefix, "prepend path prefix"); msg != "" {
+			return msg
+		}
+	case "regex":
+		if len(rw.PathRegexp) == 0 {
+			return "regex rewrite needs at least one pattern"
+		}
+		for i, r := range rw.PathRegexp {
+			if r.Find == "" {
+				return fmt.Sprintf("regex rewrite %d: pattern is required", i+1)
+			}
+			if _, err := regexp.Compile(r.Find); err != nil {
+				return fmt.Sprintf("regex rewrite %d: invalid pattern: %v", i+1, err)
+			}
+		}
+	case "set":
+		if !strings.HasPrefix(rw.SetPath, "/") {
+			return "rewrite path must start with /"
+		}
+		if strings.Contains(rw.SetPath, "#") {
+			return "rewrite path must not contain a fragment"
+		}
+	default:
+		return fmt.Sprintf("invalid rewrite path mode: %s (must be prefix, regex, or set)", rw.PathMode)
+	}
+	for i, op := range rw.Query {
+		switch op.Op {
+		case "set", "add", "delete":
+		case "rename":
+			if strings.TrimSpace(op.Value) == "" {
+				return fmt.Sprintf("query operation %d: rename needs a new name", i+1)
+			}
+		default:
+			return fmt.Sprintf("query operation %d: op must be set, add, rename, or delete", i+1)
+		}
+		if strings.TrimSpace(op.Key) == "" {
+			return fmt.Sprintf("query operation %d: parameter name is required", i+1)
+		}
+	}
+	return ""
 }
 
 func validateSubdomainName(name string) string {

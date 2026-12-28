@@ -3,7 +3,7 @@ package export
 func init() {
 	migrations = append(migrations, Migration{
 		Before:  "1.8.0",
-		Summary: "Add strip_path_prefix and prepend_path_prefix to reverse proxy configs",
+		Summary: "Move reverse proxy path prefixes into the rule's rewrite settings",
 		Fn:      migratePathRewriting,
 	})
 }
@@ -51,24 +51,37 @@ func migratePathRewritingPaths(parent map[string]any) []string {
 	return changes
 }
 
+// Strip and prepend prefixes lived in the reverse proxy config before rules
+// gained their own rewrite settings.
 func migratePathRewritingRule(entity map[string]any) []string {
 	var changes []string
 	rule, ok := entity["rule"].(map[string]any)
 	if !ok {
 		return changes
 	}
-	if ht, _ := rule["handler_type"].(string); ht != "reverse_proxy" {
-		return changes
-	}
 	hc, ok := rule["handler_config"].(map[string]any)
 	if !ok {
 		return changes
 	}
-	if c := setDefault(hc, "strip_path_prefix", ""); c != "" {
+	strip, _ := hc["strip_path_prefix"].(string)
+	prepend, _ := hc["prepend_path_prefix"].(string)
+	if c := removeField(hc, "strip_path_prefix"); c != "" {
 		changes = append(changes, c)
 	}
-	if c := setDefault(hc, "prepend_path_prefix", ""); c != "" {
+	if c := removeField(hc, "prepend_path_prefix"); c != "" {
 		changes = append(changes, c)
 	}
+	if strip == "" && prepend == "" {
+		return changes
+	}
+	if _, exists := rule["rewrite"]; exists {
+		return changes
+	}
+	rule["rewrite"] = map[string]any{
+		"path_mode":           "prefix",
+		"strip_path_prefix":   strip,
+		"prepend_path_prefix": prepend,
+	}
+	changes = append(changes, "moved path prefixes into rewrite")
 	return changes
 }

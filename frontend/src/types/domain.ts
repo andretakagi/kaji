@@ -60,8 +60,6 @@ export interface ReverseProxyConfig {
 	};
 	header_up: HeaderUpConfig;
 	header_down: HeaderDownConfig;
-	strip_path_prefix: string;
-	prepend_path_prefix: string;
 	health_checks: HealthCheckConfig;
 }
 
@@ -103,10 +101,66 @@ export type HandlerType =
 export type RuleHandlerType = "none" | HandlerType;
 export type PathMatch = "exact" | "prefix" | "regex";
 
+export type RewritePathMode = "" | "prefix" | "regex" | "set";
+export type QueryOp = "set" | "add" | "rename" | "delete";
+
+export interface PathRegexpRule {
+	find: string;
+	replace: string;
+}
+
+export interface QueryOperation {
+	op: QueryOp;
+	key: string;
+	value: string;
+}
+
+export interface RewriteConfig {
+	path_mode: RewritePathMode;
+	strip_path_prefix: string;
+	prepend_path_prefix: string;
+	path_regexp: PathRegexpRule[];
+	set_path: string;
+	query: QueryOperation[];
+}
+
+export const defaultRewriteConfig: RewriteConfig = {
+	path_mode: "prefix",
+	strip_path_prefix: "",
+	prepend_path_prefix: "",
+	path_regexp: [],
+	set_path: "",
+	query: [],
+};
+
+export function normalizeRewrite(rw: RewriteConfig | null | undefined): RewriteConfig | null {
+	if (!rw) return null;
+	return {
+		...defaultRewriteConfig,
+		...rw,
+		path_regexp: rw.path_regexp ?? [],
+		query: rw.query ?? [],
+	};
+}
+
+// Static responses and errors never read the request URI.
+export function rewriteSupported(type: RuleHandlerType): boolean {
+	return type === "reverse_proxy" || type === "file_server" || type === "redirect";
+}
+
+// The rewrite to save with a rule: dropped for handlers that ignore it.
+export function rewriteForHandler(
+	type: RuleHandlerType,
+	rewrite: RewriteConfig | null | undefined,
+): RewriteConfig | null {
+	return rewriteSupported(type) ? (rewrite ?? null) : null;
+}
+
 export interface Rule {
 	handler_type: RuleHandlerType;
 	handler_config: HandlerConfigValue;
 	advanced_headers: boolean;
+	rewrite?: RewriteConfig | null;
 	enabled: boolean;
 }
 
@@ -144,6 +198,7 @@ export interface UpdateRuleRequest {
 	handler_type: RuleHandlerType;
 	handler_config: HandlerConfigValue;
 	advanced_headers: boolean;
+	rewrite?: RewriteConfig | null;
 }
 
 export interface CreatePathRequest {
@@ -237,8 +292,6 @@ export const defaultReverseProxyConfig: ReverseProxyConfig = {
 		builtin: [],
 		custom: [],
 	},
-	strip_path_prefix: "",
-	prepend_path_prefix: "",
 	health_checks: {
 		enabled: false,
 		active: {

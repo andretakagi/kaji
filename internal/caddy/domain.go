@@ -31,8 +31,6 @@ type ReverseProxyConfig struct {
 	HealthChecks      HealthCheckConfig `json:"health_checks"`
 	HeaderUp          HeaderUpConfig    `json:"header_up"`
 	HeaderDown        HeaderDownConfig  `json:"header_down"`
-	StripPathPrefix   string            `json:"strip_path_prefix"`
-	PrependPathPrefix string            `json:"prepend_path_prefix"`
 }
 
 type HealthCheckConfig struct {

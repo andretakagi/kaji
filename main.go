@@ -375,6 +375,7 @@ func migrateActiveCaddyDomains(cc *caddy.Client) []config.Domain {
 				Rule: config.Rule{
 					HandlerType:   handlerType,
 					HandlerConfig: hcData,
+					Rewrite:       params.Rewrite,
 				},
 			}
 			domains = append(domains, domain)

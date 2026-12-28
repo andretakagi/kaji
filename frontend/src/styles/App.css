@@ -5039,6 +5039,54 @@ input:disabled + .toggle-slider {
 	color: var(--color-text-muted);
 }
 
+/* URI rewrite */
+
+.rewrite-rows {
+	display: flex;
+	flex-direction: column;
+	gap: 0.35rem;
+}
+
+.rewrite-add {
+	align-self: flex-start;
+}
+
+.rewrite-arrow {
+	flex-shrink: 0;
+	color: var(--color-text-muted);
+	font-size: var(--font-size-sm);
+}
+
+.rewrite-hint {
+	font-size: var(--font-size-sm);
+	color: var(--color-text-muted);
+}
+
+.toggle-detail-heading.rewrite-query-heading {
+	margin-top: var(--space-3);
+}
+
+/* On phones the second input moves to its own full-width line. */
+@media (max-width: 640px) {
+	.rewrite-row .header-row-main {
+		flex-wrap: wrap;
+	}
+
+	.rewrite-row .header-row-key-input {
+		flex: 1;
+		width: auto;
+	}
+
+	.rewrite-row .rewrite-wrap-input {
+		order: 1;
+		flex: 1 1 100%;
+	}
+
+	.rewrite-arrow {
+		display: none;
+	}
+}
+
 /* Header row editor */
 
 .header-row-editor {

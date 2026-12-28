@@ -520,17 +520,22 @@ func writeSiteBlock(b *strings.Builder, p DomainParams, logWriter *caddyfileLogW
 		matcher = "@methods "
 	}
 
-	switch p.HandlerType {
-	case "file_server":
-		writeFileServerDirective(b, p.HandlerConfig, matcher)
-	case "redirect":
-		writeRedirectDirective(b, p.HandlerConfig, matcher)
-	case "static_response":
-		writeStaticResponseDirective(b, p.HandlerConfig, matcher)
-	case "error":
-		writeErrorDirective(b, p.HandlerConfig, matcher)
-	default:
-		writeReverseProxyDirective(b, p, matcher)
+	var rewrite strings.Builder
+	if RewriteSupported(p.HandlerType) || p.HandlerType == "" {
+		writeRewriteDirectives(&rewrite, p.Rewrite, matcher)
+	}
+	if rewrite.Len() == 0 {
+		writeHandlerDirective(b, p, matcher)
+	} else {
+		// Caddy sorts site-level directives (redir and rewrite run before
+		// auth, rewrite before uri), so a route block keeps the order the
+		// live config uses: auth, then rewrites, then the handler.
+		var handler strings.Builder
+		writeHandlerDirective(&handler, p, matcher)
+		b.WriteString("\troute {\n")
+		b.WriteString(indentLines(rewrite.String()))
+		b.WriteString(indentLines(handler.String()))
+		b.WriteString("\t}\n")
 	}
 
 	if len(p.Toggles.ErrorPages) > 0 {
@@ -549,6 +554,96 @@ func writeSiteBlock(b *strings.Builder, p DomainParams, logWriter *caddyfileLogW
 	}
 
 	b.WriteString("}\n\n")
+}
+
+func writeHandlerDirective(b *strings.Builder, p DomainParams, matcher string) {
+	switch p.HandlerType {
+	case "file_server":
+		writeFileServerDirective(b, p.HandlerConfig, matcher)
+	case "redirect":
+		writeRedirectDirective(b, p.HandlerConfig, matcher)
+	case "static_response":
+		writeStaticResponseDirective(b, p.HandlerConfig, matcher)
+	case "error":
+		writeErrorDirective(b, p.HandlerConfig, matcher)
+	default:
+		writeReverseProxyDirective(b, p, matcher)
+	}
+}
+
+func writeRewriteDirectives(b *strings.Builder, rw *RewriteConfig, matcher string) {
+	if rw == nil {
+		return
+	}
+	rewriteMatcher := "* "
+	if matcher != "" {
+		rewriteMatcher = matcher
+	}
+	switch rw.PathMode {
+	case "prefix":
+		if rw.StripPathPrefix != "" {
+			b.WriteString("\turi " + matcher + "strip_prefix " + caddyfileToken(rw.StripPathPrefix) + "\n")
+		}
+		if rw.PrependPathPrefix != "" {
+			b.WriteString("\trewrite " + rewriteMatcher + caddyfileToken(rw.PrependPathPrefix+requestPathPlaceholder) + "\n")
+		}
+	case "regex":
+		for _, r := range rw.PathRegexp {
+			if r.Find == "" {
+				continue
+			}
+			b.WriteString("\turi " + matcher + "path_regexp " + caddyfileToken(r.Find) + " " + caddyfileToken(r.Replace) + "\n")
+		}
+	case "set":
+		if rw.SetPath != "" {
+			b.WriteString("\trewrite " + rewriteMatcher + caddyfileToken(rw.SetPath) + "\n")
+		}
+	}
+
+	// One directive per operation keeps the list order; a query block would
+	// regroup them as rename, set, add, delete.
+	for _, op := range rw.Query {
+		if op.Key == "" {
+			continue
+		}
+		var args string
+		switch op.Op {
+		case "set":
+			args = caddyfileToken(op.Key) + " " + caddyfileToken(op.Value)
+		case "add":
+			args = caddyfileToken("+"+op.Key) + " " + caddyfileToken(op.Value)
+		case "rename":
+			if op.Value == "" {
+				continue
+			}
+			args = caddyfileToken(op.Key + ">" + op.Value)
+		case "delete":
+			args = caddyfileToken("-" + op.Key)
+		default:
+			continue
+		}
+		b.WriteString("\turi " + matcher + "query " + args + "\n")
+	}
+}
+
+// caddyfileToken quotes a value that would otherwise split into several
+// tokens. Backticks keep regex backslashes literal.
+func caddyfileToken(s string) string {
+	if s != "" && !strings.ContainsAny(s, " \t\n\"`#") {
+		return s
+	}
+	if !strings.Contains(s, "`") {
+		return "`" + s + "`"
+	}
+	return `"` + strings.ReplaceAll(s, `"`, `\"`) + `"`
+}
+
+func indentLines(s string) string {
+	var b strings.Builder
+	for line := range strings.Lines(s) {
+		b.WriteString("\t" + line)
+	}
+	return b.String()
 }
 
 func hasSkipConditions(rules LogSkipRule) bool {
@@ -773,13 +868,6 @@ func writeReverseProxyDirective(b *strings.Builder, p DomainParams, matcher stri
 	var rpCfg ReverseProxyConfig
 	if len(p.HandlerConfig) > 0 {
 		json.Unmarshal(p.HandlerConfig, &rpCfg)
-	}
-
-	if rpCfg.StripPathPrefix != "" {
-		b.WriteString("\turi strip_prefix " + rpCfg.StripPathPrefix + "\n")
-	}
-	if rpCfg.PrependPathPrefix != "" {
-		b.WriteString("\trewrite * " + rpCfg.PrependPathPrefix + "{http.request.uri.path}\n")
 	}
 
 	hasHeaderUp := rpCfg.HeaderUp.Enabled &&

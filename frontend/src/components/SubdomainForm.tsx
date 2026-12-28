@@ -1,6 +1,10 @@
 import { useId, useState } from "react";
 import type { CreateSubdomainRequest, Rule } from "../types/domain";
-import { defaultDomainToggles, defaultReverseProxyConfig } from "../types/domain";
+import {
+	defaultDomainToggles,
+	defaultReverseProxyConfig,
+	rewriteForHandler,
+} from "../types/domain";
 import { getErrorMessage } from "../utils/getErrorMessage";
 import RuleEditor from "./RuleEditor";
 
@@ -38,6 +42,7 @@ export default function SubdomainForm({ onSubmit, onCancel }: SubdomainFormProps
 				handler_type: rule.handler_type,
 				handler_config: rule.handler_config,
 				advanced_headers: rule.advanced_headers,
+				rewrite: rewriteForHandler(rule.handler_type, rule.rewrite),
 			},
 			toggles: { ...defaultDomainToggles },
 		};

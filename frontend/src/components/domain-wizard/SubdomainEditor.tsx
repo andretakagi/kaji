@@ -6,9 +6,11 @@ import {
 	defaultReverseProxyConfig,
 	defaultStaticResponseConfig,
 	handlerOptionsWithNone,
+	rewriteSupported,
 } from "../../types/domain";
 import { DomainToggleGrid } from "../DomainToggleGrid";
 import HandlerConfig from "../HandlerConfig";
+import { RewriteSection } from "../handler-config/RewriteSection";
 import { Toggle } from "../Toggle";
 import type { HandlerSelection } from "./types";
 import type { WizardDraft } from "./useWizardDraft";
@@ -27,6 +29,8 @@ export function SubdomainEditor({
 		| "setSubHandlerType"
 		| "subHandlerConfig"
 		| "setSubHandlerConfig"
+		| "subRewrite"
+		| "setSubRewrite"
 		| "subTogglesOpen"
 		| "setSubTogglesOpen"
 		| "subToggles"
@@ -42,6 +46,8 @@ export function SubdomainEditor({
 		setSubHandlerType,
 		subHandlerConfig,
 		setSubHandlerConfig,
+		subRewrite,
+		setSubRewrite,
 		subTogglesOpen,
 		setSubTogglesOpen,
 		subToggles,
@@ -111,6 +117,10 @@ export function SubdomainEditor({
 					disabled={false}
 					domain={`${subPrefix || "sub"}.${data.name}`}
 				/>
+			)}
+
+			{rewriteSupported(subHandlerType) && (
+				<RewriteSection value={subRewrite} onChange={setSubRewrite} />
 			)}
 
 			<div className="rule-form-overrides">

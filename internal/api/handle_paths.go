@@ -86,6 +86,7 @@ func pathFromRequest(p pathRequest) config.Path {
 			HandlerType:     p.Rule.HandlerType,
 			HandlerConfig:   p.Rule.HandlerConfig,
 			AdvancedHeaders: p.Rule.AdvancedHeaders,
+			Rewrite:         p.Rule.rewrite(),
 			Enabled:         true,
 		},
 		ToggleOverrides: p.ToggleOverrides,
@@ -112,6 +113,7 @@ func applyPathUpdate(existing *config.Path, req pathRequest) {
 	existing.Rule.HandlerType = req.Rule.HandlerType
 	existing.Rule.HandlerConfig = req.Rule.HandlerConfig
 	existing.Rule.AdvancedHeaders = req.Rule.AdvancedHeaders
+	existing.Rule.Rewrite = req.Rule.rewrite()
 	existing.ToggleOverrides = req.ToggleOverrides
 }
 

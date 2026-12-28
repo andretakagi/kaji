@@ -409,6 +409,7 @@ func toSyncRule(r config.Rule) caddy.SyncRule {
 		HandlerConfig:   r.HandlerConfig,
 		AdvancedHeaders: r.AdvancedHeaders,
 		Enabled:         r.Enabled,
+		Rewrite:         r.Rewrite,
 	}
 }
 

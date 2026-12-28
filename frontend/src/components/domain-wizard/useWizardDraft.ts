@@ -7,6 +7,7 @@ import type {
 	HandlerType,
 	HttpMethod,
 	PathMatch,
+	RewriteConfig,
 } from "../../types/domain";
 import { defaultDomainToggles, defaultReverseProxyConfig } from "../../types/domain";
 import { getErrorMessage } from "../../utils/getErrorMessage";
@@ -14,7 +15,12 @@ import { validateDomain } from "../../utils/validate";
 import { parseUrl } from "./parseUrl";
 import { buildCreateRequest } from "./request";
 import type { HandlerSelection, WizardData, WizardPath, WizardSubdomain } from "./types";
-import { isSupportedHandler, validateHandlerConfig, validateToggles } from "./validation";
+import {
+	isSupportedHandler,
+	validateHandlerConfig,
+	validateRuleRewrite,
+	validateToggles,
+} from "./validation";
 
 export function useWizardDraft(
 	onCreate: (req: CreateDomainFullRequest) => Promise<void>,
@@ -34,6 +40,7 @@ export function useWizardDraft(
 		rootRule: {
 			handlerType: "none",
 			handlerConfig: { ...defaultReverseProxyConfig },
+			rewrite: null,
 		},
 		subdomains: [],
 		rootPaths: [],
@@ -49,6 +56,7 @@ export function useWizardDraft(
 	const [pathHandlerConfig, setPathHandlerConfig] = useState<HandlerConfigValue>({
 		...defaultReverseProxyConfig,
 	});
+	const [pathRewrite, setPathRewrite] = useState<RewriteConfig | null>(null);
 	const [pathOverridesOpen, setPathOverridesOpen] = useState(false);
 	const [pathToggleOverrides, setPathToggleOverrides] = useState<DomainToggles>({
 		...defaultDomainToggles,
@@ -61,6 +69,7 @@ export function useWizardDraft(
 	const [subHandlerConfig, setSubHandlerConfig] = useState<HandlerConfigValue>({
 		...defaultReverseProxyConfig,
 	});
+	const [subRewrite, setSubRewrite] = useState<RewriteConfig | null>(null);
 	const [subTogglesOpen, setSubTogglesOpen] = useState(false);
 	const [subToggles, setSubToggles] = useState<DomainToggles>({ ...defaultDomainToggles });
 
@@ -68,6 +77,7 @@ export function useWizardDraft(
 		setSubPrefix("");
 		setSubHandlerType("none");
 		setSubHandlerConfig({ ...defaultReverseProxyConfig });
+		setSubRewrite(null);
 		setSubTogglesOpen(false);
 		setSubToggles({ ...data.toggles });
 	}, [data.toggles]);
@@ -79,6 +89,7 @@ export function useWizardDraft(
 		setMethodMatch([]);
 		setPathHandlerType("reverse_proxy");
 		setPathHandlerConfig({ ...defaultReverseProxyConfig });
+		setPathRewrite(null);
 		setPathOverridesOpen(false);
 		setPathToggleOverrides({ ...data.toggles });
 	}, [data.toggles]);
@@ -117,7 +128,9 @@ export function useWizardDraft(
 				return false;
 			}
 			if (ht !== "none") {
-				const err = validateHandlerConfig(ht, data.rootRule.handlerConfig);
+				const err =
+					validateHandlerConfig(ht, data.rootRule.handlerConfig) ??
+					validateRuleRewrite(ht, data.rootRule.rewrite);
 				if (err) {
 					setError(err);
 					return false;
@@ -162,6 +175,7 @@ export function useWizardDraft(
 									rule: {
 										handlerType: "none",
 										handlerConfig: {},
+										rewrite: null,
 									},
 									toggles: { ...defaultDomainToggles },
 									paths: [],
@@ -216,7 +230,9 @@ export function useWizardDraft(
 			setError("This handler type is not yet supported");
 			return;
 		}
-		const handlerErr = validateHandlerConfig(pathHandlerType, pathHandlerConfig);
+		const handlerErr =
+			validateHandlerConfig(pathHandlerType, pathHandlerConfig) ??
+			validateRuleRewrite(pathHandlerType, pathRewrite);
 		if (handlerErr) {
 			setError(handlerErr);
 			return;
@@ -237,6 +253,7 @@ export function useWizardDraft(
 			methodMatch,
 			handlerType: pathHandlerType,
 			handlerConfig: pathHandlerConfig,
+			rewrite: pathRewrite,
 			toggleOverrides: pathOverridesOpen ? pathToggleOverrides : null,
 		};
 
@@ -287,7 +304,9 @@ export function useWizardDraft(
 			return;
 		}
 		if (subHandlerType !== "none") {
-			const handlerErr = validateHandlerConfig(subHandlerType, subHandlerConfig);
+			const handlerErr =
+				validateHandlerConfig(subHandlerType, subHandlerConfig) ??
+				validateRuleRewrite(subHandlerType, subRewrite);
 			if (handlerErr) {
 				setError(handlerErr);
 				return;
@@ -307,6 +326,7 @@ export function useWizardDraft(
 			rule: {
 				handlerType: subHandlerType,
 				handlerConfig: subHandlerType === "none" ? {} : subHandlerConfig,
+				rewrite: subRewrite,
 			},
 			toggles: subTogglesOpen ? subToggles : { ...data.toggles },
 			paths: [],
@@ -328,6 +348,7 @@ export function useWizardDraft(
 		setSubPrefix(sub.prefix);
 		setSubHandlerType(sub.rule.handlerType);
 		setSubHandlerConfig(sub.rule.handlerConfig);
+		setSubRewrite(sub.rule.rewrite);
 		setSubToggles(sub.toggles);
 		setSubTogglesOpen(false);
 		setEditingSubIndex(index);
@@ -354,7 +375,9 @@ export function useWizardDraft(
 			return;
 		}
 		if (subHandlerType !== "none") {
-			const handlerErr = validateHandlerConfig(subHandlerType, subHandlerConfig);
+			const handlerErr =
+				validateHandlerConfig(subHandlerType, subHandlerConfig) ??
+				validateRuleRewrite(subHandlerType, subRewrite);
 			if (handlerErr) {
 				setError(handlerErr);
 				return;
@@ -377,6 +400,7 @@ export function useWizardDraft(
 							rule: {
 								handlerType: subHandlerType,
 								handlerConfig: subHandlerType === "none" ? {} : subHandlerConfig,
+								rewrite: subRewrite,
 							},
 							toggles: subTogglesOpen ? subToggles : s.toggles,
 						}
@@ -407,6 +431,7 @@ export function useWizardDraft(
 		setMethodMatch(path.methodMatch ?? []);
 		setPathHandlerType(path.handlerType);
 		setPathHandlerConfig(path.handlerConfig);
+		setPathRewrite(path.rewrite);
 		setPathOverridesOpen(path.toggleOverrides !== null);
 		setPathToggleOverrides(path.toggleOverrides ?? { ...data.toggles });
 		setEditingPathId(`${target}-${index}`);
@@ -420,7 +445,9 @@ export function useWizardDraft(
 			setError("Path value is required");
 			return;
 		}
-		const handlerErr = validateHandlerConfig(pathHandlerType, pathHandlerConfig);
+		const handlerErr =
+			validateHandlerConfig(pathHandlerType, pathHandlerConfig) ??
+			validateRuleRewrite(pathHandlerType, pathRewrite);
 		if (handlerErr) {
 			setError(handlerErr);
 			return;
@@ -442,6 +469,7 @@ export function useWizardDraft(
 			methodMatch,
 			handlerType: pathHandlerType,
 			handlerConfig: pathHandlerConfig,
+			rewrite: pathRewrite,
 			toggleOverrides: pathOverridesOpen ? pathToggleOverrides : null,
 		};
 		const targetChanged = pathTarget.toLowerCase() !== editTarget.toLowerCase();
@@ -580,6 +608,8 @@ export function useWizardDraft(
 		setPathHandlerType,
 		pathHandlerConfig,
 		setPathHandlerConfig,
+		pathRewrite,
+		setPathRewrite,
 		pathOverridesOpen,
 		setPathOverridesOpen,
 		pathToggleOverrides,
@@ -594,6 +624,8 @@ export function useWizardDraft(
 		setSubHandlerType,
 		subHandlerConfig,
 		setSubHandlerConfig,
+		subRewrite,
+		setSubRewrite,
 		subTogglesOpen,
 		setSubTogglesOpen,
 		subToggles,

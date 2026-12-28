@@ -7,8 +7,10 @@ import {
 	defaultStaticResponseConfig,
 	handlerOptions,
 	handlerOptionsWithNone,
+	rewriteSupported,
 } from "../types/domain";
 import HandlerConfig from "./HandlerConfig";
+import { RewriteSection } from "./handler-config/RewriteSection";
 import { Toggle } from "./Toggle";
 
 interface Props {
@@ -58,6 +60,12 @@ export default function RuleEditor({ value, allowNone, onChange, idPrefix }: Pro
 					type={value.handler_type}
 					config={value.handler_config}
 					onChange={setConfig}
+				/>
+			)}
+			{rewriteSupported(value.handler_type) && (
+				<RewriteSection
+					value={value.rewrite}
+					onChange={(rewrite) => onChange({ ...value, rewrite })}
 				/>
 			)}
 		</div>

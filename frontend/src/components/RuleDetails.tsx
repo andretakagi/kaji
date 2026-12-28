@@ -4,9 +4,12 @@ import type {
 	FileServerConfig,
 	RedirectConfig,
 	ReverseProxyConfig,
+	RewriteConfig,
 	Rule,
 	StaticResponseConfig,
 } from "../types/domain";
+import { rewriteSupported } from "../types/domain";
+import { rewriteSummary } from "../utils/rewriteSummary";
 
 export function RuleDetails({
 	rule,
@@ -37,6 +40,9 @@ export function RuleDetails({
 					)}
 					{rule.handler_type === "error" && (
 						<ErrorDetails config={rule.handler_config as ErrorConfig} />
+					)}
+					{rewriteSupported(rule.handler_type) && rule.rewrite && (
+						<RewriteDetails rewrite={rule.rewrite} />
 					)}
 				</>
 			)}
@@ -79,12 +85,6 @@ function ReverseProxyDetails({ config }: { config: ReverseProxyConfig }) {
 
 	if (config.tls_skip_verify) details.push({ label: "TLS", value: "Skip verify" });
 	if (config.websocket_passthrough) details.push({ label: "WebSocket", value: "Enabled" });
-	if (config.strip_path_prefix) {
-		details.push({ label: "Strip prefix", value: config.strip_path_prefix });
-	}
-	if (config.prepend_path_prefix) {
-		details.push({ label: "Prepend prefix", value: config.prepend_path_prefix });
-	}
 	if (config.header_up.enabled) details.push({ label: "Header up", value: "Enabled" });
 	if (config.header_down.enabled) details.push({ label: "Header down", value: "Enabled" });
 
@@ -167,4 +167,8 @@ function ErrorDetails({ config }: { config: ErrorConfig }) {
 	];
 	if (config.message) details.push({ label: "Message", value: config.message });
 	return <DetailList details={details} />;
+}
+
+function RewriteDetails({ rewrite }: { rewrite: RewriteConfig }) {
+	return <DetailList details={rewriteSummary(rewrite)} />;
 }

@@ -4,6 +4,7 @@ import type {
 	HandlerType,
 	HttpMethod,
 	PathMatch,
+	RewriteConfig,
 } from "../../types/domain";
 
 export type HandlerSelection = "none" | HandlerType;
@@ -15,6 +16,7 @@ export interface WizardPath {
 	methodMatch: HttpMethod[];
 	handlerType: HandlerType;
 	handlerConfig: HandlerConfigValue;
+	rewrite: RewriteConfig | null;
 	toggleOverrides: DomainToggles | null;
 }
 
@@ -24,6 +26,7 @@ export interface WizardSubdomain {
 	rule: {
 		handlerType: HandlerSelection;
 		handlerConfig: HandlerConfigValue;
+		rewrite: RewriteConfig | null;
 	};
 	toggles: DomainToggles;
 	paths: WizardPath[];
@@ -35,6 +38,7 @@ export interface WizardData {
 	rootRule: {
 		handlerType: HandlerSelection;
 		handlerConfig: HandlerConfigValue;
+		rewrite: RewriteConfig | null;
 	};
 	subdomains: WizardSubdomain[];
 	rootPaths: WizardPath[];
