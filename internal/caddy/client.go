@@ -116,7 +116,11 @@ type ReviewDomain struct {
 	Enabled  bool   `json:"enabled"`
 }
 
-func ExtractReviewDomains(raw json.RawMessage) []ReviewDomain {
+// ExtractReviewDomains lists the routes in a Caddy config for import review.
+// Routes whose @id is in managed are left out, since the caller lists them
+// from Kaji's own config, and so are log skip routes, which only set a
+// variable.
+func ExtractReviewDomains(raw json.RawMessage, managed map[string]bool) []ReviewDomain {
 	routes := []ReviewDomain{}
 	var cfg caddyConfigPartial
 	if json.Unmarshal(raw, &cfg) != nil {
@@ -126,6 +130,9 @@ func ExtractReviewDomains(raw json.RawMessage) []ReviewDomain {
 		for _, routeRaw := range srv.Routes {
 			params, err := ParseDomainParams(routeRaw)
 			if err != nil || params.Domain == "" {
+				continue
+			}
+			if managed[params.ID] || strings.HasPrefix(params.ID, "kaji_logskip_") {
 				continue
 			}
 			routes = append(routes, ReviewDomain{
