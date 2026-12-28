@@ -286,6 +286,12 @@ func validateReverseProxyConfig(w http.ResponseWriter, raw json.RawMessage) bool
 		writeError(w, msg, http.StatusBadRequest)
 		return false
 	}
+	// Caddy skips active checks that have neither a URI nor a port.
+	hc := rp.HealthChecks
+	if hc.Enabled && hc.Active.Enabled && hc.Active.URI == "" && hc.Active.Port == 0 {
+		writeError(w, "active health checks require a path or port", http.StatusBadRequest)
+		return false
+	}
 	return validateLoadBalancing(w, rp.LoadBalancing)
 }
 

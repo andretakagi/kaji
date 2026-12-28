@@ -28,7 +28,9 @@ function conditionsToCaddyMatchers(conditions: SkipCondition[]): CaddyMatcher[] 
 		if (c.type === "header") {
 			return { header: { [c.key ?? ""]: [c.value] } };
 		}
-		// remote_ip
+		if (c.type === "client_ip") {
+			return { client_ip: { ranges: [c.value] } };
+		}
 		return { remote_ip: { ranges: [c.value] } };
 	});
 }
@@ -84,6 +86,13 @@ function caddyMatchersToConditions(matchers: unknown[]): {
 			continue;
 		}
 
+		if ("client_ip" in m && isCaddyMatcher(m.client_ip) && Array.isArray(m.client_ip.ranges)) {
+			for (const r of m.client_ip.ranges) {
+				conditions.push({ type: "client_ip", value: String(r) });
+			}
+			continue;
+		}
+
 		dropped.push(JSON.stringify(m));
 	}
 
@@ -121,6 +130,7 @@ function validateCondition(c: SkipCondition): string {
 			}
 			break;
 		case "remote_ip":
+		case "client_ip":
 			if (!isValidCIDR(c.value)) return "Must be CIDR notation (e.g. 192.168.0.0/24)";
 			break;
 		case "header":
@@ -397,6 +407,7 @@ export const LogSkipRulesEditor = memo(function LogSkipRulesEditor({
 														<option value="path_regexp">path regexp</option>
 														<option value="header">header</option>
 														<option value="remote_ip">remote ip</option>
+														<option value="client_ip">client ip</option>
 													</select>
 													{cond.type === "header" && (
 														<input
@@ -415,7 +426,7 @@ export const LogSkipRulesEditor = memo(function LogSkipRulesEditor({
 																? "/healthz"
 																: cond.type === "path_regexp"
 																	? "^/static/"
-																	: cond.type === "remote_ip"
+																	: cond.type === "remote_ip" || cond.type === "client_ip"
 																		? "192.168.0.0/24"
 																		: "Header value"
 														}

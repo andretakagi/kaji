@@ -292,7 +292,12 @@ func buildReverseProxyHandler(handlerConfig json.RawMessage, advancedHeaders boo
 			hc["active"] = active
 		}
 		if rpCfg.HealthChecks.Passive.Enabled {
-			passive := make(map[string]any)
+			// Caddy counts no failures without a fail_duration, so empty
+			// fields take the values the form shows as placeholders.
+			passive := map[string]any{
+				"fail_duration": "30s",
+				"max_fails":     3,
+			}
 			if rpCfg.HealthChecks.Passive.FailDuration != "" {
 				passive["fail_duration"] = rpCfg.HealthChecks.Passive.FailDuration
 			}

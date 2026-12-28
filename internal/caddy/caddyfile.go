@@ -595,7 +595,9 @@ func writeSkipLogBlock(b *strings.Builder, rules LogSkipRule) {
 					b.WriteString("\t}\n")
 					b.WriteString("\tlog_skip " + name + "\n")
 				} else {
-					b.WriteString(content)
+					for _, line := range strings.SplitAfter(content, "\n") {
+						b.WriteString(strings.TrimPrefix(line, "\t"))
+					}
 				}
 			}
 		}
@@ -809,7 +811,7 @@ func writeReverseProxyDirective(b *strings.Builder, p DomainParams, matcher stri
 		if p.Toggles.LoadBalancing.Enabled {
 			upstreamCount := 1 + len(p.Toggles.LoadBalancing.Upstreams)
 			b.WriteString("\t\tlb_policy " + caddyfileLBPolicy(p.Toggles.LoadBalancing, lbStrategy, upstreamCount) + "\n")
-			if lbStrategy == "first" && !rpCfg.HealthChecks.Passive.Enabled {
+			if lbStrategy == "first" && !hasHealthChecks {
 				b.WriteString("\t\tfail_duration 30s\n")
 				b.WriteString("\t\tmax_fails 3\n")
 			}
