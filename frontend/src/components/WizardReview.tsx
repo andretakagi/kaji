@@ -5,10 +5,17 @@ import type {
 	HandlerConfigValue,
 	RedirectConfig,
 	ReverseProxyConfig,
+	RewriteConfig,
 	StaticResponseConfig,
 } from "../types/domain";
-import { handlerLabels, pathMatchLabels } from "../types/domain";
-import type { WizardData, WizardPath, WizardSubdomain } from "./domain-wizard/types";
+import { handlerLabels, pathMatchLabels, rewriteForHandler } from "../types/domain";
+import { rewriteSummary } from "../utils/rewriteSummary";
+import type {
+	HandlerSelection,
+	WizardData,
+	WizardPath,
+	WizardSubdomain,
+} from "./domain-wizard/types";
 
 interface Props {
 	data: WizardData;
@@ -140,7 +147,7 @@ function ErrorSummary({ config }: { config: ErrorConfig }) {
 	);
 }
 
-function HandlerDetails({ type, config }: { type: string; config: HandlerConfigValue }) {
+function HandlerSummary({ type, config }: { type: string; config: HandlerConfigValue }) {
 	if (type === "reverse_proxy")
 		return <ReverseProxySummary config={config as ReverseProxyConfig} />;
 	if (type === "static_response")
@@ -149,6 +156,27 @@ function HandlerDetails({ type, config }: { type: string; config: HandlerConfigV
 	if (type === "file_server") return <FileServerSummary config={config as FileServerConfig} />;
 	if (type === "error") return <ErrorSummary config={config as ErrorConfig} />;
 	return null;
+}
+
+function HandlerDetails({
+	type,
+	config,
+	rewrite,
+}: {
+	type: HandlerSelection;
+	config: HandlerConfigValue;
+	rewrite: RewriteConfig | null;
+}) {
+	const activeRewrite = rewriteForHandler(type, rewrite);
+	return (
+		<>
+			<HandlerSummary type={type} config={config} />
+			{activeRewrite &&
+				rewriteSummary(activeRewrite).map((r) => (
+					<DetailRow key={r.label} label={r.label} value={r.value} />
+				))}
+		</>
+	);
 }
 
 function SubdomainReviewItem({ sub, domainName }: { sub: WizardSubdomain; domainName: string }) {
@@ -162,7 +190,11 @@ function SubdomainReviewItem({ sub, domainName }: { sub: WizardSubdomain; domain
 			</div>
 			<div className="wizard-review-details">
 				{sub.rule.handlerType !== "none" && (
-					<HandlerDetails type={sub.rule.handlerType} config={sub.rule.handlerConfig} />
+					<HandlerDetails
+						type={sub.rule.handlerType}
+						config={sub.rule.handlerConfig}
+						rewrite={sub.rule.rewrite}
+					/>
 				)}
 				<TogglesList toggles={sub.toggles} />
 				{sub.paths.length > 0 && (
@@ -224,6 +256,7 @@ export default function WizardReview({ data, onEditStep }: Props) {
 							<HandlerDetails
 								type={data.rootRule.handlerType}
 								config={data.rootRule.handlerConfig}
+								rewrite={data.rootRule.rewrite}
 							/>
 						)}
 						<TogglesList toggles={data.toggles} />
@@ -268,7 +301,11 @@ export default function WizardReview({ data, onEditStep }: Props) {
 									</div>
 								</div>
 								<div className="wizard-review-details">
-									<HandlerDetails type={entry.path.handlerType} config={entry.path.handlerConfig} />
+									<HandlerDetails
+										type={entry.path.handlerType}
+										config={entry.path.handlerConfig}
+										rewrite={entry.path.rewrite}
+									/>
 									{entry.path.methodMatch.length > 0 && (
 										<DetailRow label="Methods" value={entry.path.methodMatch.join(", ")} />
 									)}

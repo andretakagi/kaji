@@ -44,7 +44,8 @@ func RewriteSupported(handlerType string) bool {
 
 // buildRewriteHandlers returns rewrite handlers in application order. Caddy
 // applies a single handler's fields in a fixed order (uri before
-// strip_path_prefix), so each step gets its own handler.
+// strip_path_prefix, query rename before set), so each step and each query
+// operation gets its own handler and runs in the order the user listed it.
 func buildRewriteHandlers(rw *RewriteConfig) []any {
 	if rw == nil {
 		return nil
@@ -86,56 +87,33 @@ func buildRewriteHandlers(rw *RewriteConfig) []any {
 			})
 		}
 	}
-	if q := buildQueryOps(rw.Query); q != nil {
-		handlers = append(handlers, map[string]any{
-			"handler": "rewrite",
-			"query":   q,
-		})
+	for _, op := range rw.Query {
+		if q := buildQueryOp(op); q != nil {
+			handlers = append(handlers, map[string]any{
+				"handler": "rewrite",
+				"query":   q,
+			})
+		}
 	}
 	return handlers
 }
 
-func buildQueryOps(ops []QueryOperation) map[string]any {
-	type keyVal struct {
-		Key string `json:"key"`
-		Val string `json:"val"`
-	}
-	var rename, set, add []keyVal
-	var del []string
-	for _, op := range ops {
-		if op.Key == "" {
-			continue
-		}
-		switch op.Op {
-		case "set":
-			set = append(set, keyVal{op.Key, op.Value})
-		case "add":
-			add = append(add, keyVal{op.Key, op.Value})
-		case "rename":
-			if op.Value != "" {
-				rename = append(rename, keyVal{op.Key, op.Value})
-			}
-		case "delete":
-			del = append(del, op.Key)
-		}
-	}
-	q := map[string]any{}
-	if len(rename) > 0 {
-		q["rename"] = rename
-	}
-	if len(set) > 0 {
-		q["set"] = set
-	}
-	if len(add) > 0 {
-		q["add"] = add
-	}
-	if len(del) > 0 {
-		q["delete"] = del
-	}
-	if len(q) == 0 {
+func buildQueryOp(op QueryOperation) map[string]any {
+	if op.Key == "" {
 		return nil
 	}
-	return q
+	keyVal := []map[string]string{{"key": op.Key, "val": op.Value}}
+	switch op.Op {
+	case "set", "add":
+		return map[string]any{op.Op: keyVal}
+	case "rename":
+		if op.Value != "" {
+			return map[string]any{"rename": keyVal}
+		}
+	case "delete":
+		return map[string]any{"delete": []string{op.Key}}
+	}
+	return nil
 }
 
 // parseRewriteHandler folds one Caddy rewrite handler into rw. It reverses

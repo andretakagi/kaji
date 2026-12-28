@@ -427,6 +427,9 @@ func validateRewrite(rw *caddy.RewriteConfig) string {
 	}
 	switch rw.PathMode {
 	case "":
+		if len(rw.Query) == 0 {
+			return "rewrite needs a path change or a query operation"
+		}
 	case "prefix":
 		if rw.StripPathPrefix == "" && rw.PrependPathPrefix == "" {
 			return "prefix rewrite needs a prefix to strip or prepend"
@@ -463,13 +466,13 @@ func validateRewrite(rw *caddy.RewriteConfig) string {
 		switch op.Op {
 		case "set", "add", "delete":
 		case "rename":
-			if op.Value == "" {
+			if strings.TrimSpace(op.Value) == "" {
 				return fmt.Sprintf("query operation %d: rename needs a new name", i+1)
 			}
 		default:
 			return fmt.Sprintf("query operation %d: op must be set, add, rename, or delete", i+1)
 		}
-		if op.Key == "" {
+		if strings.TrimSpace(op.Key) == "" {
 			return fmt.Sprintf("query operation %d: parameter name is required", i+1)
 		}
 	}

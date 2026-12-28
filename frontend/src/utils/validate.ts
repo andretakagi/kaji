@@ -159,6 +159,9 @@ export function validateRule(rule: Rule): string | null {
 // Patterns are Go regular expressions, so the server checks their syntax.
 export function validateRewrite(rw: RewriteConfig | null | undefined): string | null {
 	if (!rw) return null;
+	if (rw.path_mode === "" && rw.query.length === 0) {
+		return "Choose a path rewrite or add a query operation";
+	}
 	if (rw.path_mode === "prefix") {
 		if (!rw.strip_path_prefix && !rw.prepend_path_prefix) {
 			return "Enter a prefix to strip or prepend";
