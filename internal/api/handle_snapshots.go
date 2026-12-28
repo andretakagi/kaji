@@ -142,6 +142,13 @@ func handleSnapshotRestore(ss *snapshot.Store, cc *caddy.Client, store *config.C
 				return
 			}
 
+			if err := export.ValidateLogSkipRules(imported.LogSkipRules); err != nil {
+				log.Printf("handleSnapshotRestore: %v", err)
+				resp["warnings"] = []string{"Caddy config restored but app config could not be applied: " + err.Error()}
+				writeJSON(w, resp)
+				return
+			}
+
 			if err := store.Update(func(current config.AppConfig) (*config.AppConfig, error) {
 				imported.PreserveCredentials(&current)
 				return &imported, nil

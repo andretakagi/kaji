@@ -59,6 +59,50 @@ type LogSkipConfig struct {
 	AdvancedRaw json.RawMessage `json:"advanced_raw"`
 }
 
+func (r LogSkipConfig) Validate() error {
+	if r.Mode != "basic" && r.Mode != "advanced" {
+		return errors.New("mode must be basic or advanced")
+	}
+
+	if r.Mode == "advanced" {
+		if len(r.AdvancedRaw) == 0 {
+			return errors.New("advanced_raw is required when mode is advanced")
+		}
+		var sets []map[string]json.RawMessage
+		if err := json.Unmarshal(r.AdvancedRaw, &sets); err != nil {
+			return errors.New("advanced_raw must be a valid JSON array of matcher objects")
+		}
+		allowed := map[string]bool{"path": true, "path_regexp": true, "header": true, "remote_ip": true, "client_ip": true}
+		for i, set := range sets {
+			if len(set) == 0 {
+				return fmt.Errorf("advanced_raw[%d]: matcher object must have at least one key", i)
+			}
+			for key := range set {
+				if !allowed[key] {
+					return fmt.Errorf("advanced_raw[%d]: unknown matcher %q (allowed: path, path_regexp, header, remote_ip, client_ip)", i, key)
+				}
+			}
+		}
+	}
+
+	for i, c := range r.Conditions {
+		switch c.Type {
+		case "path", "path_regexp", "remote_ip", "client_ip":
+		case "header":
+			if c.Key == "" {
+				return fmt.Errorf("condition %d: key is required for header type", i)
+			}
+		default:
+			return fmt.Errorf("condition %d: type must be path, path_regexp, header, remote_ip, or client_ip", i)
+		}
+		if c.Value == "" {
+			return fmt.Errorf("condition %d: value is required", i)
+		}
+	}
+
+	return nil
+}
+
 type Rule struct {
 	HandlerType     string          `json:"handler_type"`
 	HandlerConfig   json.RawMessage `json:"handler_config"`

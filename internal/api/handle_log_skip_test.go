@@ -130,12 +130,12 @@ func TestValidateLogSkipRules(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			msg := validateLogSkipRules(tt.rules)
-			if tt.wantErr && msg == "" {
+			err := tt.rules.Validate()
+			if tt.wantErr && err == nil {
 				t.Error("expected validation error, got none")
 			}
-			if !tt.wantErr && msg != "" {
-				t.Errorf("unexpected validation error: %s", msg)
+			if !tt.wantErr && err != nil {
+				t.Errorf("unexpected validation error: %v", err)
 			}
 		})
 	}

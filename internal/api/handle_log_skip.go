@@ -2,7 +2,6 @@ package api
 
 import (
 	"encoding/json"
-	"fmt"
 	"log"
 	"net/http"
 
@@ -71,8 +70,8 @@ func handleLogSkipRulesPut(store *config.ConfigStore, cc *caddy.Client, ss *snap
 			return
 		}
 
-		if msg := validateLogSkipRules(rules); msg != "" {
-			writeError(w, msg, http.StatusBadRequest)
+		if err := rules.Validate(); err != nil {
+			writeError(w, err.Error(), http.StatusBadRequest)
 			return
 		}
 
@@ -96,48 +95,4 @@ func handleLogSkipRulesPut(store *config.ConfigStore, cc *caddy.Client, ss *snap
 		writeJSON(w, rules)
 		persistCaddyConfig(cc, store)
 	}
-}
-
-func validateLogSkipRules(rules config.LogSkipConfig) string {
-	if rules.Mode != "basic" && rules.Mode != "advanced" {
-		return "mode must be basic or advanced"
-	}
-
-	if rules.Mode == "advanced" {
-		if len(rules.AdvancedRaw) == 0 {
-			return "advanced_raw is required when mode is advanced"
-		}
-		var sets []map[string]json.RawMessage
-		if err := json.Unmarshal(rules.AdvancedRaw, &sets); err != nil {
-			return "advanced_raw must be a valid JSON array of matcher objects"
-		}
-		allowed := map[string]bool{"path": true, "path_regexp": true, "header": true, "remote_ip": true, "client_ip": true}
-		for i, set := range sets {
-			if len(set) == 0 {
-				return fmt.Sprintf("advanced_raw[%d]: matcher object must have at least one key", i)
-			}
-			for key := range set {
-				if !allowed[key] {
-					return fmt.Sprintf("advanced_raw[%d]: unknown matcher %q (allowed: path, path_regexp, header, remote_ip, client_ip)", i, key)
-				}
-			}
-		}
-	}
-
-	for i, c := range rules.Conditions {
-		switch c.Type {
-		case "path", "path_regexp", "remote_ip", "client_ip":
-		case "header":
-			if c.Key == "" {
-				return fmt.Sprintf("condition %d: key is required for header type", i)
-			}
-		default:
-			return fmt.Sprintf("condition %d: type must be path, path_regexp, header, remote_ip, or client_ip", i)
-		}
-		if c.Value == "" {
-			return fmt.Sprintf("condition %d: value is required", i)
-		}
-	}
-
-	return ""
 }
