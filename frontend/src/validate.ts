@@ -398,7 +398,7 @@ export function validateLogSkipConfig(data: unknown): LogSkipConfig {
 			if (
 				typeof cond.type !== "string" ||
 				typeof cond.value !== "string" ||
-				!["path", "path_regexp", "header", "remote_ip"].includes(cond.type)
+				!["path", "path_regexp", "header", "remote_ip", "client_ip"].includes(cond.type)
 			) {
 				throw new ValidationError("SkipCondition", c);
 			}

@@ -111,14 +111,14 @@ func validateLogSkipRules(rules config.LogSkipConfig) string {
 		if err := json.Unmarshal(rules.AdvancedRaw, &sets); err != nil {
 			return "advanced_raw must be a valid JSON array of matcher objects"
 		}
-		allowed := map[string]bool{"path": true, "path_regexp": true, "header": true, "remote_ip": true}
+		allowed := map[string]bool{"path": true, "path_regexp": true, "header": true, "remote_ip": true, "client_ip": true}
 		for i, set := range sets {
 			if len(set) == 0 {
 				return fmt.Sprintf("advanced_raw[%d]: matcher object must have at least one key", i)
 			}
 			for key := range set {
 				if !allowed[key] {
-					return fmt.Sprintf("advanced_raw[%d]: unknown matcher %q (allowed: path, path_regexp, header, remote_ip)", i, key)
+					return fmt.Sprintf("advanced_raw[%d]: unknown matcher %q (allowed: path, path_regexp, header, remote_ip, client_ip)", i, key)
 				}
 			}
 		}
@@ -126,13 +126,13 @@ func validateLogSkipRules(rules config.LogSkipConfig) string {
 
 	for i, c := range rules.Conditions {
 		switch c.Type {
-		case "path", "path_regexp", "remote_ip":
+		case "path", "path_regexp", "remote_ip", "client_ip":
 		case "header":
 			if c.Key == "" {
 				return fmt.Sprintf("condition %d: key is required for header type", i)
 			}
 		default:
-			return fmt.Sprintf("condition %d: type must be path, path_regexp, header, or remote_ip", i)
+			return fmt.Sprintf("condition %d: type must be path, path_regexp, header, remote_ip, or client_ip", i)
 		}
 		if c.Value == "" {
 			return fmt.Sprintf("condition %d: value is required", i)

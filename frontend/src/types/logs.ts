@@ -91,7 +91,7 @@ export interface LokiTestResult {
 }
 
 export interface SkipCondition {
-	type: "path" | "path_regexp" | "header" | "remote_ip";
+	type: "path" | "path_regexp" | "header" | "remote_ip" | "client_ip";
 	key?: string;
 	value: string;
 }
