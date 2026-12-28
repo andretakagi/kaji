@@ -600,30 +600,29 @@ func writeRewriteDirectives(b *strings.Builder, rw *RewriteConfig, matcher strin
 		}
 	}
 
-	var lines []string
+	// One directive per operation keeps the list order; a query block would
+	// regroup them as rename, set, add, delete.
 	for _, op := range rw.Query {
 		if op.Key == "" {
 			continue
 		}
+		var args string
 		switch op.Op {
 		case "set":
-			lines = append(lines, caddyfileToken(op.Key)+" "+caddyfileToken(op.Value))
+			args = caddyfileToken(op.Key) + " " + caddyfileToken(op.Value)
 		case "add":
-			lines = append(lines, caddyfileToken("+"+op.Key)+" "+caddyfileToken(op.Value))
+			args = caddyfileToken("+"+op.Key) + " " + caddyfileToken(op.Value)
 		case "rename":
-			if op.Value != "" {
-				lines = append(lines, caddyfileToken(op.Key+">"+op.Value))
+			if op.Value == "" {
+				continue
 			}
+			args = caddyfileToken(op.Key + ">" + op.Value)
 		case "delete":
-			lines = append(lines, caddyfileToken("-"+op.Key))
+			args = caddyfileToken("-" + op.Key)
+		default:
+			continue
 		}
-	}
-	if len(lines) > 0 {
-		b.WriteString("\turi " + matcher + "query {\n")
-		for _, l := range lines {
-			b.WriteString("\t\t" + l + "\n")
-		}
-		b.WriteString("\t}\n")
+		b.WriteString("\turi " + matcher + "query " + args + "\n")
 	}
 }
 

@@ -9,6 +9,7 @@ import type {
 	StaticResponseConfig,
 } from "../types/domain";
 import { rewriteSupported } from "../types/domain";
+import { rewriteSummary } from "../utils/rewriteSummary";
 
 export function RuleDetails({
 	rule,
@@ -169,35 +170,5 @@ function ErrorDetails({ config }: { config: ErrorConfig }) {
 }
 
 function RewriteDetails({ rewrite }: { rewrite: RewriteConfig }) {
-	const details: { label: string; value: string }[] = [];
-	if (rewrite.path_mode === "prefix") {
-		if (rewrite.strip_path_prefix) {
-			details.push({ label: "Strip prefix", value: rewrite.strip_path_prefix });
-		}
-		if (rewrite.prepend_path_prefix) {
-			details.push({ label: "Prepend prefix", value: rewrite.prepend_path_prefix });
-		}
-	}
-	if (rewrite.path_mode === "regex" && rewrite.path_regexp.length > 0) {
-		details.push({
-			label: "Rewrite path",
-			value: rewrite.path_regexp.map((r) => `${r.find} \u2192 ${r.replace}`).join("; "),
-		});
-	}
-	if (rewrite.path_mode === "set" && rewrite.set_path) {
-		details.push({ label: "Rewrite path", value: rewrite.set_path });
-	}
-	if (rewrite.query.length > 0) {
-		details.push({
-			label: "Rewrite query",
-			value: rewrite.query
-				.map((q) => {
-					if (q.op === "delete") return `delete ${q.key}`;
-					if (q.op === "rename") return `rename ${q.key} \u2192 ${q.value}`;
-					return `${q.op} ${q.key}=${q.value}`;
-				})
-				.join("; "),
-		});
-	}
-	return <DetailList details={details} />;
+	return <DetailList details={rewriteSummary(rewrite)} />;
 }

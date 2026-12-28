@@ -151,6 +151,15 @@ type updateRuleRequest struct {
 	Rewrite         *caddy.RewriteConfig `json:"rewrite"`
 }
 
+// rewrite returns the rule's rewrite, or nil for a handler that ignores the
+// request URI, so the stored config holds no settings that never apply.
+func (r updateRuleRequest) rewrite() *caddy.RewriteConfig {
+	if !caddy.RewriteSupported(r.HandlerType) {
+		return nil
+	}
+	return r.Rewrite
+}
+
 func handleListDomains(store *config.ConfigStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		cfg := store.Get()
@@ -280,7 +289,7 @@ func handleCreateDomainFull(store *config.ConfigStore, cc *caddy.Client, ss *sna
 					HandlerType:     s.Rule.HandlerType,
 					HandlerConfig:   s.Rule.HandlerConfig,
 					AdvancedHeaders: s.Rule.AdvancedHeaders,
-					Rewrite:         s.Rule.Rewrite,
+					Rewrite:         s.Rule.rewrite(),
 					Enabled:         true,
 				},
 				Paths: subPaths,
@@ -296,7 +305,7 @@ func handleCreateDomainFull(store *config.ConfigStore, cc *caddy.Client, ss *sna
 				HandlerType:     req.Rule.HandlerType,
 				HandlerConfig:   req.Rule.HandlerConfig,
 				AdvancedHeaders: req.Rule.AdvancedHeaders,
-				Rewrite:         req.Rule.Rewrite,
+				Rewrite:         req.Rule.rewrite(),
 				Enabled:         true,
 			},
 			Subdomains: subdomains,
@@ -526,7 +535,7 @@ func handleUpdateDomainRule(store *config.ConfigStore, cc *caddy.Client, ss *sna
 			dom.Rule.HandlerType = req.HandlerType
 			dom.Rule.HandlerConfig = req.HandlerConfig
 			dom.Rule.AdvancedHeaders = req.AdvancedHeaders
-			dom.Rule.Rewrite = req.Rewrite
+			dom.Rule.Rewrite = req.rewrite()
 			return &c, nil
 		})
 		if writeMutateError(w, "handleUpdateDomainRule", err, "domain not found", "failed to update rule") {

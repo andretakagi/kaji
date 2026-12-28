@@ -323,6 +323,7 @@ function QueryOperations({
 			>
 				+ Add Query Operation
 			</button>
+			{ops.length > 1 && <span className="rewrite-hint">Applied from top to bottom.</span>}
 		</div>
 	);
 }

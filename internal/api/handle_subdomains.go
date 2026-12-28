@@ -105,7 +105,7 @@ func handleCreateSubdomain(store *config.ConfigStore, cc *caddy.Client, ss *snap
 				HandlerType:     req.Rule.HandlerType,
 				HandlerConfig:   req.Rule.HandlerConfig,
 				AdvancedHeaders: req.Rule.AdvancedHeaders,
-				Rewrite:         req.Rule.Rewrite,
+				Rewrite:         req.Rule.rewrite(),
 				Enabled:         true,
 			},
 			Paths: paths,
@@ -375,7 +375,7 @@ func handleUpdateSubdomainRule(store *config.ConfigStore, cc *caddy.Client, ss *
 			s.Rule.HandlerType = req.HandlerType
 			s.Rule.HandlerConfig = req.HandlerConfig
 			s.Rule.AdvancedHeaders = req.AdvancedHeaders
-			s.Rule.Rewrite = req.Rewrite
+			s.Rule.Rewrite = req.rewrite()
 			return &c, nil
 		})
 		if writeMutateError(w, "handleUpdateSubdomainRule", err, "subdomain not found", "failed to update rule") {
