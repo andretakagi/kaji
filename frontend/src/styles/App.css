@@ -4218,27 +4218,6 @@ input:disabled + .toggle-slider {
 		text-align: left;
 	}
 
-	/* Headers */
-
-	.header-row-main {
-		flex-wrap: wrap;
-	}
-
-	.header-row-key-input {
-		width: 100%;
-		flex-shrink: 0;
-	}
-
-	.header-row-value-input {
-		width: 100%;
-		flex-basis: 100%;
-	}
-
-	.header-row-search-input {
-		width: 100%;
-		flex-basis: 100%;
-	}
-
 	.mini-editor {
 		flex-direction: column;
 		align-items: flex-start;
@@ -5037,6 +5016,28 @@ input:disabled + .toggle-slider {
 .header-row-overridden .header-row-search-input {
 	text-decoration: line-through;
 	color: var(--color-text-muted);
+}
+
+/* Follows the base header-row rules so these overrides take effect. */
+@media (max-width: 640px) {
+	.header-row-main {
+		flex-wrap: wrap;
+	}
+
+	.header-row-key-input {
+		width: 100%;
+		flex-shrink: 0;
+	}
+
+	.header-row-value-input {
+		width: 100%;
+		flex-basis: 100%;
+	}
+
+	.header-row-search-input {
+		width: 100%;
+		flex-basis: 100%;
+	}
 }
 
 /* URI rewrite */

@@ -29,6 +29,9 @@ All notable changes to Kaji are documented in this file.
 - Log category toggles on the Default Log card (previously "Caddy System Log"), controlling which Caddy log categories are written.
 
 ### Fixed
+- Caddyfile export writes one site block per domain or subdomain. Path rules export as matched `handle` blocks in the order Caddy applies them, instead of separate site blocks that lost their paths and that Caddy rejects as duplicates. Log skip rules no longer export as empty reverse proxies.
+- Caddyfile export quotes static response bodies that contain quotes or backslashes.
+- Advanced header rows give the header value its own full-width line on phones instead of squeezing it to a few characters.
 - Handler and method selectors wrap to fit narrow screens instead of widening the page.
 - Older background requests no longer replace newer edits or results from a different log filter.
 - Confirmation buttons prevent duplicate actions, respect disabled controls, and stay open after a failed action so it can be retried.

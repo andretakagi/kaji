@@ -223,6 +223,13 @@ func parseCaddyfileConfig(raw json.RawMessage, fallbackLogFile string) (*caddyfi
 			}
 		}
 		for _, raw := range srv.Routes {
+			// Skip routes only set a variable; their rules come out as log_skip.
+			var meta struct {
+				ID string `json:"@id"`
+			}
+			if json.Unmarshal(raw, &meta) == nil && strings.HasPrefix(meta.ID, "kaji_logskip_") {
+				continue
+			}
 			params, err := ParseDomainParams(raw)
 			if err != nil || params.Domain == "" {
 				continue
@@ -264,14 +271,23 @@ func GenerateCaddyfile(raw json.RawMessage, logFile string, logSkipRules map[str
 
 	for _, name := range serverNames {
 		srv := cfg.Servers[name]
+		var hosts []string
+		byHost := make(map[string][]DomainParams)
 		for _, route := range srv.Domains {
+			if _, seen := byHost[route.Domain]; !seen {
+				hosts = append(hosts, route.Domain)
+			}
+			byHost[route.Domain] = append(byHost[route.Domain], route)
+		}
+		for _, host := range hosts {
+			routes := byHost[host]
 			var skipRule *LogSkipRule
-			if route.Toggles.AccessLog != "" && logSkipRules != nil {
-				if r, ok := logSkipRules[route.Toggles.AccessLog]; ok {
+			if sink := routes[0].Toggles.AccessLog; sink != "" && logSkipRules != nil {
+				if r, ok := logSkipRules[sink]; ok {
 					skipRule = &r
 				}
 			}
-			writeSiteBlock(&b, route, logWriter, skipRule, forwardAuth)
+			writeSiteBlock(&b, routes, logWriter, skipRule, forwardAuth)
 		}
 	}
 
@@ -431,15 +447,94 @@ func writeLogWriter(b *strings.Builder, w *caddyfileLogWriter) {
 	}
 }
 
-func writeSiteBlock(b *strings.Builder, p DomainParams, logWriter *caddyfileLogWriter, skipRules *LogSkipRule, forwardAuth *ForwardAuthConfig) {
-	if p.Toggles.ForceHTTPS {
-		b.WriteString("http://" + p.Domain + " {\n")
-		b.WriteString("\tredir https://{host}{uri} 301\n")
-		b.WriteString("}\n\n")
+// writeSiteBlock writes one site block for a host. routes are the host's
+// routes in live order. A host with path rules gets one handle block per
+// route inside a route block, which keeps the live order and runs only the
+// first match, as Caddy does with the terminal JSON routes.
+func writeSiteBlock(b *strings.Builder, routes []DomainParams, logWriter *caddyfileLogWriter, skipRules *LogSkipRule, forwardAuth *ForwardAuthConfig) {
+	site := routes[0]
+	for _, p := range routes {
+		if p.Toggles.ForceHTTPS {
+			b.WriteString("http://" + site.Domain + " {\n")
+			b.WriteString("\tredir https://{host}{uri} 301\n")
+			b.WriteString("}\n\n")
+			break
+		}
 	}
 
-	b.WriteString(p.Domain + " {\n")
+	b.WriteString(site.Domain + " {\n")
 
+	if len(routes) == 1 && !routes[0].hasPathMatch() {
+		writeRouteDirectives(b, site, forwardAuth)
+	} else {
+		var handles strings.Builder
+		for i, p := range routes {
+			matcher := ""
+			if p.hasPathMatch() || len(p.MethodMatch) > 0 {
+				name := fmt.Sprintf("@path%d", i)
+				writePathMatcher(b, name, p)
+				matcher = name + " "
+			}
+			inner := p
+			inner.MethodMatch = nil
+			var body strings.Builder
+			writeRouteDirectives(&body, inner, forwardAuth)
+			handles.WriteString("\thandle " + matcher + "{\n")
+			handles.WriteString(indentLines(body.String()))
+			handles.WriteString("\t}\n")
+		}
+		b.WriteString("\troute {\n")
+		b.WriteString(indentLines(handles.String()))
+		b.WriteString("\t}\n")
+	}
+
+	if len(site.Toggles.ErrorPages) > 0 {
+		writeHandleErrorsBlock(b, site.Toggles.ErrorPages)
+	}
+
+	if skipRules != nil && hasSkipConditions(*skipRules) {
+		writeSkipLogBlock(b, *skipRules)
+	}
+
+	if site.Toggles.AccessLog != "" && logWriter != nil {
+		b.WriteString("\tlog {\n")
+		writeLogWriter(b, logWriter)
+		b.WriteString("\t\tformat json\n")
+		b.WriteString("\t}\n")
+	}
+
+	b.WriteString("}\n\n")
+}
+
+func writePathMatcher(b *strings.Builder, name string, p DomainParams) {
+	var lines []string
+	if len(p.Path) > 0 {
+		tokens := make([]string, len(p.Path))
+		for i, path := range p.Path {
+			tokens[i] = caddyfileToken(path)
+		}
+		lines = append(lines, "path "+strings.Join(tokens, " "))
+	}
+	if p.PathRegexp != "" {
+		lines = append(lines, "path_regexp "+caddyfileToken(p.PathRegexp))
+	}
+	if len(p.MethodMatch) > 0 {
+		lines = append(lines, "method "+strings.Join(p.MethodMatch, " "))
+	}
+	if len(lines) == 1 {
+		b.WriteString("\t" + name + " " + lines[0] + "\n")
+		return
+	}
+	b.WriteString("\t" + name + " {\n")
+	for _, l := range lines {
+		b.WriteString("\t\t" + l + "\n")
+	}
+	b.WriteString("\t}\n")
+}
+
+// writeRouteDirectives writes the directives of one route: the toggles that
+// Kaji builds into each route, then its rewrites and handler.
+func writeRouteDirectives(b *strings.Builder, p DomainParams, forwardAuth *ForwardAuthConfig) {
 	if p.Toggles.Compression {
 		b.WriteString("\tencode gzip zstd\n")
 	}
@@ -537,23 +632,6 @@ func writeSiteBlock(b *strings.Builder, p DomainParams, logWriter *caddyfileLogW
 		b.WriteString(indentLines(handler.String()))
 		b.WriteString("\t}\n")
 	}
-
-	if len(p.Toggles.ErrorPages) > 0 {
-		writeHandleErrorsBlock(b, p.Toggles.ErrorPages)
-	}
-
-	if skipRules != nil && hasSkipConditions(*skipRules) {
-		writeSkipLogBlock(b, *skipRules)
-	}
-
-	if p.Toggles.AccessLog != "" && logWriter != nil {
-		b.WriteString("\tlog {\n")
-		writeLogWriter(b, logWriter)
-		b.WriteString("\t\tformat json\n")
-		b.WriteString("\t}\n")
-	}
-
-	b.WriteString("}\n\n")
 }
 
 func writeHandlerDirective(b *strings.Builder, p DomainParams, matcher string) {
@@ -638,12 +716,55 @@ func caddyfileToken(s string) string {
 	return `"` + strings.ReplaceAll(s, `"`, `\"`) + `"`
 }
 
+// indentLines adds a tab to each line of Caddyfile text, leaving lines that
+// continue a quoted token untouched so multi-line values keep their content.
 func indentLines(s string) string {
 	var b strings.Builder
-	for line := range strings.Lines(s) {
-		b.WriteString("\t" + line)
+	var quote rune
+	lineStart, comment, escaped := true, false, false
+	prev := '\n'
+	for _, r := range s {
+		if lineStart && quote == 0 && r != '\n' {
+			b.WriteByte('\t')
+		}
+		lineStart = false
+		b.WriteRune(r)
+		switch {
+		case comment:
+			comment = r != '\n'
+		case quote == '"':
+			if r == '"' && !escaped {
+				quote = 0
+			}
+			escaped = r == '\\' && !escaped
+		case quote == '`':
+			if r == '`' {
+				quote = 0
+			}
+		case r == '"' || r == '`':
+			quote = r
+		case r == '#' && (prev == '\n' || prev == '\t' || prev == ' '):
+			comment = true
+		}
+		if r == '\n' && quote == 0 {
+			lineStart = true
+		}
+		prev = r
 	}
 	return b.String()
+}
+
+// caddyfileQuote always quotes, for values such as response bodies that are
+// written as a single token.
+func caddyfileQuote(s string) string {
+	if !strings.ContainsAny(s, `"\`) {
+		return `"` + s + `"`
+	}
+	if !strings.Contains(s, "`") {
+		return "`" + s + "`"
+	}
+	// Caddy unescapes only \" inside double quotes.
+	return `"` + strings.ReplaceAll(s, `"`, `\"`) + `"`
 }
 
 func hasSkipConditions(rules LogSkipRule) bool {
@@ -1002,7 +1123,7 @@ func writeStaticResponseDirective(b *strings.Builder, handlerConfig json.RawMess
 	}
 
 	if cfg.Body != "" {
-		b.WriteString("\trespond " + matcher + "\"" + cfg.Body + "\" " + statusCode + "\n")
+		b.WriteString("\trespond " + matcher + caddyfileQuote(cfg.Body) + " " + statusCode + "\n")
 	} else {
 		b.WriteString("\trespond " + matcher + statusCode + "\n")
 	}
