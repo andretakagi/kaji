@@ -30,6 +30,32 @@ func extractUpstream(r config.Rule) string {
 	return rpc.Upstream
 }
 
+// managedRouteIDs returns the Caddy route IDs of every domain, subdomain,
+// and path in domains.
+func managedRouteIDs(domains []config.Domain) map[string]bool {
+	ids := make(map[string]bool)
+	for _, d := range domains {
+		ids[caddy.CaddyDomainID(d.ID)] = true
+		for _, p := range d.Paths {
+			ids[caddy.CaddyDomainID(p.ID)] = true
+		}
+		for _, s := range d.Subdomains {
+			ids[caddy.CaddyDomainID(s.ID)] = true
+			for _, p := range s.Paths {
+				ids[caddy.CaddyDomainID(p.ID)] = true
+			}
+		}
+	}
+	return ids
+}
+
+func pathReviewLabel(host string, p config.Path) string {
+	if p.PathMatch == "regex" {
+		return host + " " + p.MatchValue
+	}
+	return host + p.MatchValue
+}
+
 func handleExportCaddyfile(cc *caddy.Client, store *config.ConfigStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		raw, err := cc.GetConfig()
@@ -231,7 +257,7 @@ func handleSetupImportCaddyfile(cc *caddy.Client) http.HandlerFunc {
 			return
 		}
 
-		routes := caddy.ExtractReviewDomains(adaptedJSON)
+		routes := caddy.ExtractReviewDomains(adaptedJSON, nil)
 
 		adminListen := settings.AdminListen
 		if adminListen == "" {
@@ -299,7 +325,7 @@ func handleSetupImportFull(cc *caddy.Client, version string) http.HandlerFunc {
 		}
 
 		// Build review routes from domain model
-		routes := caddy.ExtractReviewDomains(backup.CaddyConfig)
+		routes := caddy.ExtractReviewDomains(backup.CaddyConfig, managedRouteIDs(backup.AppConfig.Domains))
 		for _, d := range backup.AppConfig.Domains {
 			if d.Rule.HandlerType != "" && d.Rule.HandlerType != "none" {
 				routes = append(routes, caddy.ReviewDomain{
@@ -310,7 +336,7 @@ func handleSetupImportFull(cc *caddy.Client, version string) http.HandlerFunc {
 			}
 			for _, p := range d.Paths {
 				routes = append(routes, caddy.ReviewDomain{
-					Domain:   d.Name,
+					Domain:   pathReviewLabel(d.Name, p),
 					Upstream: extractUpstream(p.Rule),
 					Enabled:  d.Enabled && p.Enabled,
 				})
@@ -326,7 +352,7 @@ func handleSetupImportFull(cc *caddy.Client, version string) http.HandlerFunc {
 				}
 				for _, p := range s.Paths {
 					routes = append(routes, caddy.ReviewDomain{
-						Domain:   host,
+						Domain:   pathReviewLabel(host, p),
 						Upstream: extractUpstream(p.Rule),
 						Enabled:  d.Enabled && s.Enabled && p.Enabled,
 					})

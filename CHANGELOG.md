@@ -31,6 +31,9 @@ All notable changes to Kaji are documented in this file.
 ### Fixed
 - Caddyfile export writes one site block per domain or subdomain. Path rules export as matched `handle` blocks in the order Caddy applies them, instead of separate site blocks that lost their paths and that Caddy rejects as duplicates. Log skip rules no longer export as empty reverse proxies.
 - Caddyfile export quotes static response bodies that contain quotes or backslashes.
+- Turning off the access log for a path stops logging its requests. Previously the path was still logged under its domain's log.
+- Caddyfile export redirects to HTTPS only the rules that have Force HTTPS on, instead of the whole domain when any one rule had it.
+- Backup import review lists each domain, subdomain, and path once, with paths labeled, and shows the backup's domain and path counts instead of an empty disabled-domains count.
 - Advanced header rows give the header value its own full-width line on phones instead of squeezing it to a few characters.
 - Handler and method selectors wrap to fit narrow screens instead of widening the page.
 - Older background requests no longer replace newer edits or results from a different log filter.

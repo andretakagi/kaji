@@ -838,7 +838,7 @@ func TestExtractReviewDomainsBasic(t *testing.T) {
 		},
 	})
 
-	got := ExtractReviewDomains(raw)
+	got := ExtractReviewDomains(raw, nil)
 	if len(got) != 2 {
 		t.Fatalf("got %d routes, want 2", len(got))
 	}
@@ -872,7 +872,7 @@ func TestExtractReviewDomainsMultipleServers(t *testing.T) {
 		"srv1": {{Domain: "b.com", Upstream: "localhost:4000"}},
 	})
 
-	got := ExtractReviewDomains(raw)
+	got := ExtractReviewDomains(raw, nil)
 	if len(got) != 2 {
 		t.Fatalf("got %d routes, want 2", len(got))
 	}
@@ -887,7 +887,7 @@ func TestExtractReviewDomainsMultipleServers(t *testing.T) {
 }
 
 func TestExtractReviewDomainsInvalidJSON(t *testing.T) {
-	got := ExtractReviewDomains(json.RawMessage(`not json`))
+	got := ExtractReviewDomains(json.RawMessage(`not json`), nil)
 	if got == nil {
 		t.Fatal("expected non-nil slice")
 	}
@@ -898,7 +898,7 @@ func TestExtractReviewDomainsInvalidJSON(t *testing.T) {
 
 func TestExtractReviewDomainsEmptyConfig(t *testing.T) {
 	raw := json.RawMessage(`{"apps":{"http":{"servers":{}}}}`)
-	got := ExtractReviewDomains(raw)
+	got := ExtractReviewDomains(raw, nil)
 	if got == nil {
 		t.Fatal("expected non-nil slice")
 	}
@@ -1029,7 +1029,7 @@ func TestClientValidateConfigRejectsAdminChangesBeforeLoad(t *testing.T) {
 func TestExtractReviewDomainsSkipsNoHost(t *testing.T) {
 	// A route with no match/host should be skipped
 	raw := json.RawMessage(`{"apps":{"http":{"servers":{"srv0":{"routes":[{"handle":[]}]}}}}}`)
-	got := ExtractReviewDomains(raw)
+	got := ExtractReviewDomains(raw, nil)
 	if len(got) != 0 {
 		t.Errorf("got %d routes, want 0 (no-host route should be skipped)", len(got))
 	}

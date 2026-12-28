@@ -453,18 +453,24 @@ func writeLogWriter(b *strings.Builder, w *caddyfileLogWriter) {
 // first match, as Caddy does with the terminal JSON routes.
 func writeSiteBlock(b *strings.Builder, routes []DomainParams, logWriter *caddyfileLogWriter, skipRules *LogSkipRule, forwardAuth *ForwardAuthConfig) {
 	site := routes[0]
+	single := len(routes) == 1 && !site.hasPathMatch()
+
+	// Force HTTPS is a per-route redirect in the live config. When every
+	// route has it, one http:// site redirects the whole host; otherwise
+	// each route that has it redirects inside its own handle block.
+	allForced := true
 	for _, p := range routes {
-		if p.Toggles.ForceHTTPS {
-			b.WriteString("http://" + site.Domain + " {\n")
-			b.WriteString("\tredir https://{host}{uri} 301\n")
-			b.WriteString("}\n\n")
-			break
-		}
+		allForced = allForced && p.Toggles.ForceHTTPS
+	}
+	if allForced {
+		b.WriteString("http://" + site.Domain + " {\n")
+		b.WriteString("\tredir https://{host}{uri} 301\n")
+		b.WriteString("}\n\n")
 	}
 
 	b.WriteString(site.Domain + " {\n")
 
-	if len(routes) == 1 && !routes[0].hasPathMatch() {
+	if single {
 		writeRouteDirectives(b, site, forwardAuth)
 	} else {
 		var handles strings.Builder
@@ -478,6 +484,10 @@ func writeSiteBlock(b *strings.Builder, routes []DomainParams, logWriter *caddyf
 			inner := p
 			inner.MethodMatch = nil
 			var body strings.Builder
+			if p.Toggles.ForceHTTPS && !allForced {
+				body.WriteString("\t@http protocol http\n")
+				body.WriteString("\tredir @http https://{host}{uri} 301\n")
+			}
 			writeRouteDirectives(&body, inner, forwardAuth)
 			handles.WriteString("\thandle " + matcher + "{\n")
 			handles.WriteString(indentLines(body.String()))
@@ -535,6 +545,10 @@ func writePathMatcher(b *strings.Builder, name string, p DomainParams) {
 // writeRouteDirectives writes the directives of one route: the toggles that
 // Kaji builds into each route, then its rewrites and handler.
 func writeRouteDirectives(b *strings.Builder, p DomainParams, forwardAuth *ForwardAuthConfig) {
+	if p.LogSkip {
+		b.WriteString("\tlog_skip\n")
+	}
+
 	if p.Toggles.Compression {
 		b.WriteString("\tencode gzip zstd\n")
 	}

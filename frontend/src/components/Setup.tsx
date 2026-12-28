@@ -567,8 +567,12 @@ function StepImport({
 								<strong>{data.backupSummary.summary.ip_lists}</strong>
 							</div>
 							<div className="setup-import-result-item">
-								<span>Disabled domains</span>
-								<strong>{data.backupSummary.summary.disabled_domains}</strong>
+								<span>Domains</span>
+								<strong>{data.backupSummary.summary.domains}</strong>
+							</div>
+							<div className="setup-import-result-item">
+								<span>Paths</span>
+								<strong>{data.backupSummary.summary.paths}</strong>
 							</div>
 							<div className="setup-import-result-item">
 								<span>Snapshots</span>
@@ -619,7 +623,7 @@ function StepReview({ data }: { data: WizardData }) {
 						</div>
 						{review.domains.map((d) => (
 							<div
-								key={`${d.domain}-${d.enabled}`}
+								key={`${d.domain}-${d.upstream}-${d.enabled}`}
 								className={cn("setup-review-table-row", !d.enabled && "disabled")}
 							>
 								<span className="setup-review-domain">{d.domain}</span>

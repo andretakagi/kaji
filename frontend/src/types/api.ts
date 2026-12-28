@@ -234,7 +234,8 @@ export interface SetupImportFullResponse {
 		caddy_admin_url: string;
 		loki_enabled: boolean;
 		ip_lists: number;
-		disabled_domains: number;
+		domains: number;
+		paths: number;
 		snapshot_count: number;
 	};
 	migrated_from?: string;
