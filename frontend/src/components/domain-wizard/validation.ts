@@ -5,9 +5,11 @@ import type {
 	HandlerConfigValue,
 	RedirectConfig,
 	ReverseProxyConfig,
+	RewriteConfig,
 	StaticResponseConfig,
 } from "../../types/domain";
-import { validatePathPrefix, validateUpstream } from "../../utils/validate";
+import { rewriteSupported } from "../../types/domain";
+import { validateRewrite, validateUpstream } from "../../utils/validate";
 import type { HandlerSelection } from "./types";
 
 const validateErrorPageStatus = (pattern: string): string | null => {
@@ -49,10 +51,6 @@ const validateReverseProxy = (rp: ReverseProxyConfig): string | null => {
 			if (err) return `Additional upstream: ${err.toLowerCase()}`;
 		}
 	}
-	const stripErr = validatePathPrefix(rp.strip_path_prefix, "Strip path prefix");
-	if (stripErr) return stripErr;
-	const prependErr = validatePathPrefix(rp.prepend_path_prefix, "Prepend path prefix");
-	if (prependErr) return prependErr;
 	const hc = rp.health_checks;
 	if (hc.enabled && hc.active.enabled && !hc.active.uri.trim() && !hc.active.port) {
 		return "Active health checks require a path or port";
@@ -100,6 +98,11 @@ export const validateHandlerConfig = (
 	}
 	return null;
 };
+
+export const validateRuleRewrite = (
+	ht: HandlerSelection,
+	rewrite: RewriteConfig | null,
+): string | null => (rewriteSupported(ht) ? validateRewrite(rewrite) : null);
 
 export const isSupportedHandler = (ht: HandlerSelection): boolean =>
 	ht === "none" ||

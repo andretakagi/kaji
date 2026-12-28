@@ -2,9 +2,11 @@ import type {
 	FileServerConfig,
 	RedirectConfig,
 	ReverseProxyConfig,
+	RewriteConfig,
 	Rule,
 	StaticResponseConfig,
 } from "../types/domain";
+import { rewriteSupported } from "../types/domain";
 
 export function validatePassword(password: string, confirmPassword: string): string | null {
 	if (password.length < 8) {
@@ -124,10 +126,6 @@ export function validateRule(rule: Rule): string | null {
 	if (rule.handler_type === "reverse_proxy") {
 		const c = rule.handler_config as ReverseProxyConfig;
 		if (!c.upstream?.trim()) return "Upstream is required";
-		const stripErr = validatePathPrefix(c.strip_path_prefix, "Strip path prefix");
-		if (stripErr) return stripErr;
-		const prependErr = validatePathPrefix(c.prepend_path_prefix, "Prepend path prefix");
-		if (prependErr) return prependErr;
 	}
 	if (rule.handler_type === "redirect") {
 		const c = rule.handler_config as RedirectConfig;
@@ -151,6 +149,40 @@ export function validateRule(rule: Rule): string | null {
 	if (rule.handler_type === "file_server") {
 		const c = rule.handler_config as FileServerConfig;
 		if (!c.root?.trim()) return "Root directory is required";
+	}
+	if (rewriteSupported(rule.handler_type)) {
+		return validateRewrite(rule.rewrite);
+	}
+	return null;
+}
+
+// Patterns are Go regular expressions, so the server checks their syntax.
+export function validateRewrite(rw: RewriteConfig | null | undefined): string | null {
+	if (!rw) return null;
+	if (rw.path_mode === "prefix") {
+		if (!rw.strip_path_prefix && !rw.prepend_path_prefix) {
+			return "Enter a prefix to strip or prepend";
+		}
+		const stripErr = validatePathPrefix(rw.strip_path_prefix, "Strip prefix");
+		if (stripErr) return stripErr;
+		const prependErr = validatePathPrefix(rw.prepend_path_prefix, "Prepend prefix");
+		if (prependErr) return prependErr;
+	}
+	if (rw.path_mode === "regex") {
+		if (rw.path_regexp.length === 0) return "Add at least one regex pattern";
+		const missing = rw.path_regexp.findIndex((r) => !r.find);
+		if (missing >= 0) return `Regex pattern ${missing + 1} is empty`;
+	}
+	if (rw.path_mode === "set") {
+		if (!rw.set_path.startsWith("/")) return "Rewrite path must start with /";
+		if (rw.set_path.includes("#")) return "Rewrite path must not contain a fragment";
+	}
+	for (let i = 0; i < rw.query.length; i++) {
+		const op = rw.query[i];
+		if (!op.key.trim()) return `Query operation ${i + 1} needs a parameter name`;
+		if (op.op === "rename" && !op.value.trim()) {
+			return `Query operation ${i + 1} needs a new name`;
+		}
 	}
 	return null;
 }

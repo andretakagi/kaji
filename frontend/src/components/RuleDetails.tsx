@@ -4,9 +4,11 @@ import type {
 	FileServerConfig,
 	RedirectConfig,
 	ReverseProxyConfig,
+	RewriteConfig,
 	Rule,
 	StaticResponseConfig,
 } from "../types/domain";
+import { rewriteSupported } from "../types/domain";
 
 export function RuleDetails({
 	rule,
@@ -37,6 +39,9 @@ export function RuleDetails({
 					)}
 					{rule.handler_type === "error" && (
 						<ErrorDetails config={rule.handler_config as ErrorConfig} />
+					)}
+					{rewriteSupported(rule.handler_type) && rule.rewrite && (
+						<RewriteDetails rewrite={rule.rewrite} />
 					)}
 				</>
 			)}
@@ -79,12 +84,6 @@ function ReverseProxyDetails({ config }: { config: ReverseProxyConfig }) {
 
 	if (config.tls_skip_verify) details.push({ label: "TLS", value: "Skip verify" });
 	if (config.websocket_passthrough) details.push({ label: "WebSocket", value: "Enabled" });
-	if (config.strip_path_prefix) {
-		details.push({ label: "Strip prefix", value: config.strip_path_prefix });
-	}
-	if (config.prepend_path_prefix) {
-		details.push({ label: "Prepend prefix", value: config.prepend_path_prefix });
-	}
 	if (config.header_up.enabled) details.push({ label: "Header up", value: "Enabled" });
 	if (config.header_down.enabled) details.push({ label: "Header down", value: "Enabled" });
 
@@ -166,5 +165,39 @@ function ErrorDetails({ config }: { config: ErrorConfig }) {
 		{ label: "Status", value: config.status_code || "..." },
 	];
 	if (config.message) details.push({ label: "Message", value: config.message });
+	return <DetailList details={details} />;
+}
+
+function RewriteDetails({ rewrite }: { rewrite: RewriteConfig }) {
+	const details: { label: string; value: string }[] = [];
+	if (rewrite.path_mode === "prefix") {
+		if (rewrite.strip_path_prefix) {
+			details.push({ label: "Strip prefix", value: rewrite.strip_path_prefix });
+		}
+		if (rewrite.prepend_path_prefix) {
+			details.push({ label: "Prepend prefix", value: rewrite.prepend_path_prefix });
+		}
+	}
+	if (rewrite.path_mode === "regex" && rewrite.path_regexp.length > 0) {
+		details.push({
+			label: "Rewrite path",
+			value: rewrite.path_regexp.map((r) => `${r.find} \u2192 ${r.replace}`).join("; "),
+		});
+	}
+	if (rewrite.path_mode === "set" && rewrite.set_path) {
+		details.push({ label: "Rewrite path", value: rewrite.set_path });
+	}
+	if (rewrite.query.length > 0) {
+		details.push({
+			label: "Rewrite query",
+			value: rewrite.query
+				.map((q) => {
+					if (q.op === "delete") return `delete ${q.key}`;
+					if (q.op === "rename") return `rename ${q.key} \u2192 ${q.value}`;
+					return `${q.op} ${q.key}=${q.value}`;
+				})
+				.join("; "),
+		});
+	}
 	return <DetailList details={details} />;
 }

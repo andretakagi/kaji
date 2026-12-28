@@ -13,6 +13,7 @@ type SyncRule struct {
 	HandlerConfig   json.RawMessage
 	AdvancedHeaders bool
 	Enabled         bool
+	Rewrite         *RewriteConfig
 }
 
 type SyncPath struct {
@@ -135,6 +136,7 @@ func BuildDesiredState(domains []SyncDomain, resolveIPs func(listID string) (ips
 				HandlerType:     dom.Rule.HandlerType,
 				HandlerConfig:   dom.Rule.HandlerConfig,
 				AdvancedHeaders: dom.Rule.AdvancedHeaders,
+				Rewrite:         dom.Rule.Rewrite,
 			}
 
 			ips, ipType, err := resolveToggleIPs(dom.Toggles, resolveIPs, "domain "+dom.ID)
@@ -178,6 +180,7 @@ func BuildDesiredState(domains []SyncDomain, resolveIPs func(listID string) (ips
 					HandlerType:     sub.Rule.HandlerType,
 					HandlerConfig:   sub.Rule.HandlerConfig,
 					AdvancedHeaders: sub.Rule.AdvancedHeaders,
+					Rewrite:         sub.Rule.Rewrite,
 				}
 
 				ips, ipType, err := resolveToggleIPs(sub.Toggles, resolveIPs, "subdomain "+sub.ID)
@@ -244,6 +247,7 @@ func emitPathRoutes(
 			HandlerType:     p.Rule.HandlerType,
 			HandlerConfig:   p.Rule.HandlerConfig,
 			AdvancedHeaders: p.Rule.AdvancedHeaders,
+			Rewrite:         p.Rule.Rewrite,
 		}
 
 		ips, ipType, err := resolveToggleIPs(toggles, resolveIPs, "path "+p.ID)

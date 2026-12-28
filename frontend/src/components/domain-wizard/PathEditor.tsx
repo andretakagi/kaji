@@ -8,10 +8,12 @@ import {
 	handlerOptions,
 	httpMethodOptions,
 	pathMatchOptions,
+	rewriteSupported,
 } from "../../types/domain";
 import { pathMatchWarning } from "../../utils/validate";
 import { DomainToggleGrid } from "../DomainToggleGrid";
 import HandlerConfig from "../HandlerConfig";
+import { RewriteSection } from "../handler-config/RewriteSection";
 import { Toggle } from "../Toggle";
 import type { WizardDraft } from "./useWizardDraft";
 import { isSupportedHandler } from "./validation";
@@ -35,6 +37,8 @@ export function PathEditor({
 		| "setPathHandlerType"
 		| "pathHandlerConfig"
 		| "setPathHandlerConfig"
+		| "pathRewrite"
+		| "setPathRewrite"
 		| "pathOverridesOpen"
 		| "setPathOverridesOpen"
 		| "pathToggleOverrides"
@@ -57,6 +61,8 @@ export function PathEditor({
 		setPathHandlerType,
 		pathHandlerConfig,
 		setPathHandlerConfig,
+		pathRewrite,
+		setPathRewrite,
 		pathOverridesOpen,
 		setPathOverridesOpen,
 		pathToggleOverrides,
@@ -175,6 +181,10 @@ export function PathEditor({
 					disabled={false}
 					domain={pathTarget ? `${pathTarget}.${data.name}` : data.name}
 				/>
+			)}
+
+			{rewriteSupported(pathHandlerType) && (
+				<RewriteSection value={pathRewrite} onChange={setPathRewrite} />
 			)}
 
 			<div className="rule-form-overrides">

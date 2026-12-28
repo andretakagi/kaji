@@ -21,8 +21,10 @@ import {
 	defaultStaticResponseConfig,
 	handlerLabels,
 	httpMethodOptions,
+	normalizeRewrite,
 	pathMatchLabels,
 	pathMatchOptions,
+	rewriteForHandler,
 } from "../types/domain";
 import { getErrorMessage } from "../utils/getErrorMessage";
 import { pathMatchWarning, validateRule } from "../utils/validate";
@@ -54,7 +56,8 @@ export function normalizeToggles(t: DomainToggles | null | undefined): DomainTog
 	};
 }
 
-export function normalizeRule(r: Rule): Rule {
+export function normalizeRule(rule: Rule): Rule {
+	const r = { ...rule, rewrite: normalizeRewrite(rule.rewrite) };
 	switch (r.handler_type) {
 		case "reverse_proxy": {
 			const c = (r.handler_config ?? {}) as Partial<ReverseProxyConfig>;
@@ -68,8 +71,6 @@ export function normalizeRule(r: Rule): Rule {
 					load_balancing: { ...base.load_balancing, ...(c.load_balancing ?? {}) },
 					header_up: { ...base.header_up, ...(c.header_up ?? {}) },
 					header_down: { ...base.header_down, ...(c.header_down ?? {}) },
-					strip_path_prefix: c.strip_path_prefix ?? base.strip_path_prefix,
-					prepend_path_prefix: c.prepend_path_prefix ?? base.prepend_path_prefix,
 					health_checks: {
 						...base.health_checks,
 						...(c.health_checks ?? {}),
@@ -237,6 +238,7 @@ export default function RuleCard({
 					handler_type: editedRule.handler_type,
 					handler_config: editedRule.handler_config,
 					advanced_headers: editedRule.advanced_headers,
+					rewrite: rewriteForHandler(editedRule.handler_type, editedRule.rewrite),
 				},
 				toggles: editedToggles,
 				...(isPath

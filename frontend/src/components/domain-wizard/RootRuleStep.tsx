@@ -6,9 +6,11 @@ import {
 	defaultReverseProxyConfig,
 	defaultStaticResponseConfig,
 	handlerOptionsWithNone,
+	rewriteSupported,
 } from "../../types/domain";
 import { DomainToggleGrid } from "../DomainToggleGrid";
 import HandlerConfig from "../HandlerConfig";
+import { RewriteSection } from "../handler-config/RewriteSection";
 import { Toggle } from "../Toggle";
 import type { HandlerSelection } from "./types";
 import type { WizardDraft } from "./useWizardDraft";
@@ -28,6 +30,7 @@ export function RootRuleStep({ model }: { model: Pick<WizardDraft, "data" | "set
 							setData((prev) => ({
 								...prev,
 								rootRule: {
+									...prev.rootRule,
 									handlerType: next,
 									handlerConfig:
 										next === "reverse_proxy"
@@ -66,6 +69,15 @@ export function RootRuleStep({ model }: { model: Pick<WizardDraft, "data" | "set
 					}
 					disabled={false}
 					domain={data.name}
+				/>
+			)}
+
+			{rewriteSupported(data.rootRule.handlerType) && (
+				<RewriteSection
+					value={data.rootRule.rewrite}
+					onChange={(rewrite) =>
+						setData((prev) => ({ ...prev, rootRule: { ...prev.rootRule, rewrite } }))
+					}
 				/>
 			)}
 

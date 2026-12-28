@@ -19,6 +19,7 @@ type RuleBuildParams struct {
 	HandlerType     string
 	HandlerConfig   json.RawMessage
 	AdvancedHeaders bool
+	Rewrite         *RewriteConfig
 }
 
 func BuildRuleDomain(domainName string, rule RuleBuildParams, toggles DomainToggles, ipListIPs []string, ipListType string, ipMatcherType string, logSkip bool, forwardAuthCfg *ForwardAuthConfig) (json.RawMessage, error) {
@@ -163,23 +164,8 @@ func BuildRuleDomain(domainName string, rule RuleBuildParams, toggles DomainTogg
 		})
 	}
 
-	// Path rewriting (reverse proxy only)
-	if rule.HandlerType == "reverse_proxy" {
-		var rpCfg ReverseProxyConfig
-		if err := json.Unmarshal(rule.HandlerConfig, &rpCfg); err == nil {
-			if rpCfg.StripPathPrefix != "" {
-				handlers = append(handlers, map[string]any{
-					"handler":           "rewrite",
-					"strip_path_prefix": rpCfg.StripPathPrefix,
-				})
-			}
-			if rpCfg.PrependPathPrefix != "" {
-				handlers = append(handlers, map[string]any{
-					"handler": "rewrite",
-					"uri":     rpCfg.PrependPathPrefix + "{http.request.uri.path}",
-				})
-			}
-		}
+	if RewriteSupported(rule.HandlerType) {
+		handlers = append(handlers, buildRewriteHandlers(rule.Rewrite)...)
 	}
 
 	// Terminal handler (always last)

@@ -104,10 +104,11 @@ func (r LogSkipConfig) Validate() error {
 }
 
 type Rule struct {
-	HandlerType     string          `json:"handler_type"`
-	HandlerConfig   json.RawMessage `json:"handler_config"`
-	AdvancedHeaders bool            `json:"advanced_headers,omitempty"`
-	Enabled         bool            `json:"enabled"`
+	HandlerType     string               `json:"handler_type"`
+	HandlerConfig   json.RawMessage      `json:"handler_config"`
+	AdvancedHeaders bool                 `json:"advanced_headers,omitempty"`
+	Rewrite         *caddy.RewriteConfig `json:"rewrite,omitempty"`
+	Enabled         bool                 `json:"enabled"`
 }
 
 type Path struct {
