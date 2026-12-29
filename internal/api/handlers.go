@@ -264,9 +264,29 @@ func persistCaddyConfig(cc *caddy.Client, store *config.ConfigStore) {
 	if persistTimer != nil {
 		persistTimer.Stop()
 	}
-	persistTimer = time.AfterFunc(persistDelay, func() {
+	var timer *time.Timer
+	timer = time.AfterFunc(persistDelay, func() {
+		persistMu.Lock()
+		defer persistMu.Unlock()
+		if persistTimer != timer {
+			return
+		}
+		persistTimer = nil
 		doPersistCaddyConfig(cc, store)
 	})
+	persistTimer = timer
+}
+
+// FlushCaddyConfig saves pending changes before Caddy is stopped on shutdown.
+func FlushCaddyConfig(cc *caddy.Client, store *config.ConfigStore) {
+	persistMu.Lock()
+	defer persistMu.Unlock()
+	if persistTimer == nil {
+		return
+	}
+	persistTimer.Stop()
+	persistTimer = nil
+	doPersistCaddyConfig(cc, store)
 }
 
 func doPersistCaddyConfig(cc *caddy.Client, store *config.ConfigStore) {

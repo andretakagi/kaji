@@ -34,7 +34,7 @@ const (
 	caddyReadyTimeout  = 10 * time.Second
 )
 
-var version = "1.7.0"
+var version = "1.8.0"
 
 //go:embed dist/*
 var frontendFiles embed.FS
@@ -188,6 +188,8 @@ func main() {
 	if err := srv.Shutdown(ctx); err != nil {
 		log.Printf("HTTP shutdown error: %v", err)
 	}
+
+	api.FlushCaddyConfig(caddyClient, store)
 
 	if err := mgr.Stop(); err != nil {
 		log.Printf("Caddy shutdown error: %v", err)

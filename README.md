@@ -12,8 +12,9 @@ Kaji gives you a clean dashboard for managing Caddy reverse proxy routes, TLS ce
 ## Features
 
 - **Domain management** - Create, edit, delete, and enable/disable domains and subdomains with global auto HTTPS and ACME email configuration. Each domain or subdomain has a primary handler plus an optional list of path matchers for finer-grained routing.
-- **Multiple handler types** - Reverse proxy (with multi-upstream load balancing), file server with optional directory browsing, redirects with configurable status and preserve-path, and static responses with custom headers and body.
-- **Per-domain toggles** - Force HTTPS, gzip/zstd compression, security headers, CORS, custom request and response headers, TLS skip verify, basic auth, access logging, and WebSocket passthrough.
+- **Multiple handler types** - Reverse proxy (with load balancing and upstream health checks), file server with optional directory browsing, redirects, static responses, and errors with custom error pages.
+- **Request routing** - Match paths by HTTP method, keep or strip path prefixes, rewrite paths and query parameters, and limit request body sizes.
+- **Per-domain toggles** - Force HTTPS, gzip/zstd compression, security headers, CORS, custom request and response headers, TLS skip verify, basic or forward auth, access logging, and WebSocket passthrough.
 - **IP allow/block lists** - Named whitelist and blacklist definitions with composable child lists. Cascade logic rebuilds affected domains when lists change.
 - **Backup and restore** - Export your entire Kaji setup (Caddy config, app settings, snapshots) as a ZIP file. Import backups on another instance or restore after a fresh install. The setup wizard can also import a backup during first-run configuration. Version-aware migrations handle config changes between releases.
 - **Config snapshots** - Automatic snapshots before config changes with manual snapshot support. Restore any previous state with one click.
@@ -86,6 +87,20 @@ volumes:
 Open `http://localhost:8080` and follow the first-run setup.
 
 ## Configuration
+
+### Upgrading to 1.8.0
+
+Export a full backup before upgrading and back up Caddy's data storage separately.
+Replace the binary or update the container image, then restart Kaji with the same
+configuration and data storage. Kaji migrates older settings at startup. Keep the
+pre-upgrade backup if you need to return to 1.7.0; older versions cannot import a
+1.8.0 backup.
+
+Basic authentication settings and proxy request headers are migrated automatically.
+Existing domains and subdomains use **Automatic** certificate selection, preserving
+Caddy's existing issuer policies. Internal CA is an explicit per-hostname choice.
+
+### Runtime settings
 
 Most settings (auth, Caddy admin URL, log sinks) are configured through the dashboard itself. The setup wizard handles initial configuration on first run.
 

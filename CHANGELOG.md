@@ -2,7 +2,7 @@
 
 All notable changes to Kaji are documented in this file.
 
-## [Unreleased]
+## [1.8.0] - 2026-12-28
 
 ### Changed
 - Bundled Caddy updated to 2.11.9.
@@ -31,6 +31,7 @@ All notable changes to Kaji are documented in this file.
 - Log category toggles on the Default Log card (previously "Caddy System Log"), controlling which Caddy log categories are written.
 
 ### Fixed
+- Restarting immediately after a configuration change preserves the latest routing settings.
 - Full backups preserve custom internal issuer settings even when Caddyfile export cannot represent them.
 - Internal CA policies preserve imported exact-host settings when adding wildcard hosts and avoid duplicate policies for shared hostnames.
 - HTTPS settings show load errors and offer retry while keeping the root certificate download available.
