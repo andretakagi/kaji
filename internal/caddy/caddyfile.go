@@ -287,7 +287,11 @@ func GenerateCaddyfile(raw json.RawMessage, logFile string, logSkipRules map[str
 					skipRule = &r
 				}
 			}
-			writeSiteBlock(&b, routes, logWriter, skipRule, forwardAuth)
+			tlsDirective, err := internalTLSDirective(raw, host)
+			if err != nil {
+				return "", err
+			}
+			writeSiteBlock(&b, routes, logWriter, skipRule, forwardAuth, tlsDirective)
 		}
 	}
 
@@ -451,7 +455,7 @@ func writeLogWriter(b *strings.Builder, w *caddyfileLogWriter) {
 // routes in live order. A host with path rules gets one handle block per
 // route inside a route block, which keeps the live order and runs only the
 // first match, as Caddy does with the terminal JSON routes.
-func writeSiteBlock(b *strings.Builder, routes []DomainParams, logWriter *caddyfileLogWriter, skipRules *LogSkipRule, forwardAuth *ForwardAuthConfig) {
+func writeSiteBlock(b *strings.Builder, routes []DomainParams, logWriter *caddyfileLogWriter, skipRules *LogSkipRule, forwardAuth *ForwardAuthConfig, tlsDirective string) {
 	site := routes[0]
 	single := len(routes) == 1 && !site.hasPathMatch()
 
@@ -469,6 +473,7 @@ func writeSiteBlock(b *strings.Builder, routes []DomainParams, logWriter *caddyf
 	}
 
 	b.WriteString(site.Domain + " {\n")
+	b.WriteString(tlsDirective)
 
 	if single {
 		writeRouteDirectives(b, site, forwardAuth)

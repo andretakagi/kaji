@@ -348,26 +348,41 @@ function isPath(d: unknown): boolean {
 }
 
 function isSubdomain(d: unknown): boolean {
-	return hasFields(d, {
-		id: is.string,
-		name: is.string,
-		enabled: is.boolean,
-		toggles: is.object,
-		rule: isRule,
-		paths: (v) => is.array(v) && v.every(isPath),
-	});
+	return (
+		hasCertificateSource(d) &&
+		hasFields(d, {
+			id: is.string,
+			name: is.string,
+			enabled: is.boolean,
+			toggles: is.object,
+			rule: isRule,
+			paths: (v) => is.array(v) && v.every(isPath),
+		})
+	);
 }
 
 function isDomain(d: unknown): boolean {
-	return hasFields(d, {
-		id: is.string,
-		name: is.string,
-		enabled: is.boolean,
-		toggles: is.object,
-		rule: isRule,
-		subdomains: (v) => is.array(v) && v.every(isSubdomain),
-		paths: (v) => is.array(v) && v.every(isPath),
-	});
+	return (
+		hasCertificateSource(d) &&
+		hasFields(d, {
+			id: is.string,
+			name: is.string,
+			enabled: is.boolean,
+			toggles: is.object,
+			rule: isRule,
+			subdomains: (v) => is.array(v) && v.every(isSubdomain),
+			paths: (v) => is.array(v) && v.every(isPath),
+		})
+	);
+}
+
+function hasCertificateSource(d: unknown): boolean {
+	return (
+		is.object(d) &&
+		(d.certificate_source === undefined ||
+			d.certificate_source === "automatic" ||
+			d.certificate_source === "internal")
+	);
 }
 
 export function validateDomain(data: unknown): Domain {

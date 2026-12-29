@@ -31,10 +31,11 @@ func subdomainHost(cfg *config.AppConfig, domainID, subID string) string {
 }
 
 type subdomainRequest struct {
-	Name    string               `json:"name"`
-	Toggles *caddy.DomainToggles `json:"toggles"`
-	Rule    updateRuleRequest    `json:"rule"`
-	Paths   []pathRequest        `json:"paths"`
+	CertificateSource caddy.CertificateSource `json:"certificate_source"`
+	Name              string                  `json:"name"`
+	Toggles           *caddy.DomainToggles    `json:"toggles"`
+	Rule              updateRuleRequest       `json:"rule"`
+	Paths             []pathRequest           `json:"paths"`
 }
 
 func handleCreateSubdomain(store *config.ConfigStore, cc *caddy.Client, ss *snapshot.Store, version string) http.HandlerFunc {
@@ -97,10 +98,11 @@ func handleCreateSubdomain(store *config.ConfigStore, cc *caddy.Client, ss *snap
 		}
 
 		sub := config.Subdomain{
-			ID:      caddy.GenerateSubdomainID(),
-			Name:    name,
-			Enabled: true,
-			Toggles: toggles,
+			CertificateSource: dom.CertificateSource.Normalized(),
+			ID:                caddy.GenerateSubdomainID(),
+			Name:              name,
+			Enabled:           true,
+			Toggles:           toggles,
 			Rule: config.Rule{
 				HandlerType:     req.Rule.HandlerType,
 				HandlerConfig:   req.Rule.HandlerConfig,
@@ -111,6 +113,9 @@ func handleCreateSubdomain(store *config.ConfigStore, cc *caddy.Client, ss *snap
 			Paths: paths,
 		}
 
+		if req.CertificateSource != "" {
+			sub.CertificateSource = req.CertificateSource.Normalized()
+		}
 		maybeAutoSnapshot(cc, ss, store, version, "Subdomain created: "+name+"."+dom.Name)
 
 		err := mutateAndSync(store, cc, func(c config.AppConfig) (*config.AppConfig, error) {
@@ -141,9 +146,10 @@ func handleUpdateSubdomain(store *config.ConfigStore, cc *caddy.Client, ss *snap
 		domainID := r.PathValue("id")
 		subID := r.PathValue("subId")
 		var req struct {
-			Name    string              `json:"name"`
-			Enabled *bool               `json:"enabled"`
-			Toggles caddy.DomainToggles `json:"toggles"`
+			CertificateSource caddy.CertificateSource `json:"certificate_source"`
+			Name              string                  `json:"name"`
+			Enabled           *bool                   `json:"enabled"`
+			Toggles           caddy.DomainToggles     `json:"toggles"`
 		}
 		if !decodeBody(w, r, &req) {
 			return
@@ -192,6 +198,9 @@ func handleUpdateSubdomain(store *config.ConfigStore, cc *caddy.Client, ss *snap
 				}
 			}
 			s.Name = name
+			if req.CertificateSource != "" {
+				s.CertificateSource = req.CertificateSource.Normalized()
+			}
 			s.Toggles = req.Toggles
 			if req.Enabled != nil {
 				s.Enabled = *req.Enabled

@@ -118,6 +118,20 @@ func handleCertificateDelete(store *config.ConfigStore, cc *caddy.Client) http.H
 	}
 }
 
+func handleLocalRootDownload(cc *caddy.Client) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		data, err := cc.LocalRootCertificate()
+		if err != nil {
+			caddyError(w, "handleLocalRootDownload", err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/x-pem-file")
+		w.Header().Set("Content-Disposition", `attachment; filename="caddy-local-root.crt"`)
+		w.Header().Set("Cache-Control", "no-store")
+		w.Write(data)
+	}
+}
+
 func handleCertificateDownload(store *config.ConfigStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		issuer := r.PathValue("issuer")

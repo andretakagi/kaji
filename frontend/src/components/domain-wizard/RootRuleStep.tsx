@@ -8,6 +8,7 @@ import {
 	handlerOptionsWithNone,
 	rewriteSupported,
 } from "../../types/domain";
+import CertificateSourceField from "../CertificateSourceField";
 import { DomainToggleGrid } from "../DomainToggleGrid";
 import HandlerConfig from "../HandlerConfig";
 import { RewriteSection } from "../handler-config/RewriteSection";
@@ -20,6 +21,10 @@ export function RootRuleStep({ model }: { model: Pick<WizardDraft, "data" | "set
 	const { data, setData } = model;
 	return (
 		<div className="wizard-section">
+			<CertificateSourceField
+				value={data.certificateSource}
+				onChange={(certificateSource) => setData((prev) => ({ ...prev, certificateSource }))}
+			/>
 			<div className="form-row">
 				<div className="form-field">
 					<span className="form-label">Handler</span>

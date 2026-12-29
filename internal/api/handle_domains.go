@@ -187,11 +187,12 @@ func handleGetDomain(store *config.ConfigStore) http.HandlerFunc {
 func handleCreateDomainFull(store *config.ConfigStore, cc *caddy.Client, ss *snapshot.Store, version string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
-			Name       string              `json:"name"`
-			Toggles    caddy.DomainToggles `json:"toggles"`
-			Rule       updateRuleRequest   `json:"rule"`
-			Subdomains []subdomainRequest  `json:"subdomains"`
-			Paths      []pathRequest       `json:"paths"`
+			CertificateSource caddy.CertificateSource `json:"certificate_source"`
+			Name              string                  `json:"name"`
+			Toggles           caddy.DomainToggles     `json:"toggles"`
+			Rule              updateRuleRequest       `json:"rule"`
+			Subdomains        []subdomainRequest      `json:"subdomains"`
+			Paths             []pathRequest           `json:"paths"`
 		}
 		if !decodeBody(w, r, &req) {
 			return
@@ -281,10 +282,11 @@ func handleCreateDomainFull(store *config.ConfigStore, cc *caddy.Client, ss *sna
 			}
 
 			subdomains[i] = config.Subdomain{
-				ID:      caddy.GenerateSubdomainID(),
-				Name:    subName,
-				Enabled: true,
-				Toggles: subToggles,
+				CertificateSource: req.CertificateSource.Normalized(),
+				ID:                caddy.GenerateSubdomainID(),
+				Name:              subName,
+				Enabled:           true,
+				Toggles:           subToggles,
 				Rule: config.Rule{
 					HandlerType:     s.Rule.HandlerType,
 					HandlerConfig:   s.Rule.HandlerConfig,
@@ -294,13 +296,17 @@ func handleCreateDomainFull(store *config.ConfigStore, cc *caddy.Client, ss *sna
 				},
 				Paths: subPaths,
 			}
+			if s.CertificateSource != "" {
+				subdomains[i].CertificateSource = s.CertificateSource.Normalized()
+			}
 		}
 
 		domain := config.Domain{
-			ID:      caddy.GenerateDomainID(),
-			Name:    req.Name,
-			Enabled: true,
-			Toggles: req.Toggles,
+			CertificateSource: req.CertificateSource.Normalized(),
+			ID:                caddy.GenerateDomainID(),
+			Name:              req.Name,
+			Enabled:           true,
+			Toggles:           req.Toggles,
 			Rule: config.Rule{
 				HandlerType:     req.Rule.HandlerType,
 				HandlerConfig:   req.Rule.HandlerConfig,
@@ -331,8 +337,9 @@ func handleUpdateDomain(store *config.ConfigStore, cc *caddy.Client, ss *snapsho
 	return func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
 		var req struct {
-			Name    string              `json:"name"`
-			Toggles caddy.DomainToggles `json:"toggles"`
+			CertificateSource caddy.CertificateSource `json:"certificate_source"`
+			Name              string                  `json:"name"`
+			Toggles           caddy.DomainToggles     `json:"toggles"`
 		}
 		if !decodeBody(w, r, &req) {
 			return
@@ -368,6 +375,9 @@ func handleUpdateDomain(store *config.ConfigStore, cc *caddy.Client, ss *snapsho
 				return nil, errMutationNotFound
 			}
 			dom.Name = req.Name
+			if req.CertificateSource != "" {
+				dom.CertificateSource = req.CertificateSource.Normalized()
+			}
 			dom.Toggles = req.Toggles
 			return &c, nil
 		})

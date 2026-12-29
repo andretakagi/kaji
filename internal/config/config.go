@@ -123,22 +123,24 @@ type Path struct {
 }
 
 type Subdomain struct {
-	ID      string              `json:"id"`
-	Name    string              `json:"name"`
-	Enabled bool                `json:"enabled"`
-	Toggles caddy.DomainToggles `json:"toggles"`
-	Rule    Rule                `json:"rule"`
-	Paths   []Path              `json:"paths"`
+	CertificateSource caddy.CertificateSource `json:"certificate_source"`
+	ID                string                  `json:"id"`
+	Name              string                  `json:"name"`
+	Enabled           bool                    `json:"enabled"`
+	Toggles           caddy.DomainToggles     `json:"toggles"`
+	Rule              Rule                    `json:"rule"`
+	Paths             []Path                  `json:"paths"`
 }
 
 type Domain struct {
-	ID         string              `json:"id"`
-	Name       string              `json:"name"`
-	Enabled    bool                `json:"enabled"`
-	Toggles    caddy.DomainToggles `json:"toggles"`
-	Rule       Rule                `json:"rule"`
-	Subdomains []Subdomain         `json:"subdomains"`
-	Paths      []Path              `json:"paths"`
+	CertificateSource caddy.CertificateSource `json:"certificate_source"`
+	ID                string                  `json:"id"`
+	Name              string                  `json:"name"`
+	Enabled           bool                    `json:"enabled"`
+	Toggles           caddy.DomainToggles     `json:"toggles"`
+	Rule              Rule                    `json:"rule"`
+	Subdomains        []Subdomain             `json:"subdomains"`
+	Paths             []Path                  `json:"paths"`
 }
 
 func IPListsToEntries(lists []IPList) []caddy.IPListEntry {
@@ -248,6 +250,7 @@ func LoadFrom(path string) (*AppConfig, error) {
 
 func (c *AppConfig) NormalizeSlices() {
 	for i := range c.Domains {
+		c.Domains[i].CertificateSource = c.Domains[i].CertificateSource.Normalized()
 		if c.Domains[i].Subdomains == nil {
 			c.Domains[i].Subdomains = []Subdomain{}
 		}
@@ -255,6 +258,7 @@ func (c *AppConfig) NormalizeSlices() {
 			c.Domains[i].Paths = []Path{}
 		}
 		for j := range c.Domains[i].Subdomains {
+			c.Domains[i].Subdomains[j].CertificateSource = c.Domains[i].Subdomains[j].CertificateSource.Normalized()
 			if c.Domains[i].Subdomains[j].Paths == nil {
 				c.Domains[i].Subdomains[j].Paths = []Path{}
 			}

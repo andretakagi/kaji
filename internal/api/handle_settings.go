@@ -63,9 +63,11 @@ func handleACMEEmailUpdate(store *config.ConfigStore, cc *caddy.Client, ss *snap
 		if !decodeBody(w, r, &req) {
 			return
 		}
-		if msg := validateEmail(req.Email); msg != "" {
-			writeError(w, msg, http.StatusBadRequest)
-			return
+		if req.Email != "" {
+			if msg := validateEmail(req.Email); msg != "" {
+				writeError(w, msg, http.StatusBadRequest)
+				return
+			}
 		}
 		maybeAutoSnapshot(cc, ss, store, version, "ACME email updated")
 

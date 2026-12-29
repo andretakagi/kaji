@@ -20,6 +20,7 @@ import type {
 interface Props {
 	data: WizardData;
 	onEditStep: (step: number) => void;
+	disabled?: boolean;
 }
 
 function activeToggles(toggles: DomainToggles): string[] {
@@ -197,6 +198,10 @@ function SubdomainReviewItem({ sub, domainName }: { sub: WizardSubdomain; domain
 					/>
 				)}
 				<TogglesList toggles={sub.toggles} />
+				<DetailRow
+					label="Certificate source"
+					value={sub.certificateSource === "internal" ? "Internal CA" : "Automatic"}
+				/>
 				{sub.paths.length > 0 && (
 					<DetailRow
 						label="Paths"
@@ -216,7 +221,7 @@ function PathMatchBadge({ match }: { match: WizardPath["pathMatch"] }) {
 	return <span className={`path-match-badge path-match-${match}`}>{pathMatchLabels[match]}</span>;
 }
 
-export default function WizardReview({ data, onEditStep }: Props) {
+export default function WizardReview({ data, onEditStep, disabled = false }: Props) {
 	const allPaths: { targetLabel: string; path: WizardPath }[] = [];
 	for (const path of data.rootPaths) {
 		allPaths.push({ targetLabel: data.name, path });
@@ -232,7 +237,12 @@ export default function WizardReview({ data, onEditStep }: Props) {
 			<div className="wizard-review-section">
 				<div className="wizard-review-header">
 					<h4>Domain</h4>
-					<button type="button" className="btn btn-ghost btn-sm" onClick={() => onEditStep(0)}>
+					<button
+						type="button"
+						className="btn btn-ghost btn-sm"
+						onClick={() => onEditStep(0)}
+						disabled={disabled}
+					>
 						Edit
 					</button>
 				</div>
@@ -242,7 +252,12 @@ export default function WizardReview({ data, onEditStep }: Props) {
 			<div className="wizard-review-section">
 				<div className="wizard-review-header">
 					<h4>Domain Rule</h4>
-					<button type="button" className="btn btn-ghost btn-sm" onClick={() => onEditStep(1)}>
+					<button
+						type="button"
+						className="btn btn-ghost btn-sm"
+						onClick={() => onEditStep(1)}
+						disabled={disabled}
+					>
 						Edit
 					</button>
 				</div>
@@ -260,6 +275,10 @@ export default function WizardReview({ data, onEditStep }: Props) {
 							/>
 						)}
 						<TogglesList toggles={data.toggles} />
+						<DetailRow
+							label="Certificate source"
+							value={data.certificateSource === "internal" ? "Internal CA" : "Automatic"}
+						/>
 					</div>
 				</div>
 			</div>
@@ -267,7 +286,12 @@ export default function WizardReview({ data, onEditStep }: Props) {
 			<div className="wizard-review-section">
 				<div className="wizard-review-header">
 					<h4>Subdomains</h4>
-					<button type="button" className="btn btn-ghost btn-sm" onClick={() => onEditStep(2)}>
+					<button
+						type="button"
+						className="btn btn-ghost btn-sm"
+						onClick={() => onEditStep(2)}
+						disabled={disabled}
+					>
 						Edit
 					</button>
 				</div>
@@ -285,7 +309,12 @@ export default function WizardReview({ data, onEditStep }: Props) {
 			<div className="wizard-review-section">
 				<div className="wizard-review-header">
 					<h4>Paths</h4>
-					<button type="button" className="btn btn-ghost btn-sm" onClick={() => onEditStep(3)}>
+					<button
+						type="button"
+						className="btn btn-ghost btn-sm"
+						onClick={() => onEditStep(3)}
+						disabled={disabled}
+					>
 						Edit
 					</button>
 				</div>

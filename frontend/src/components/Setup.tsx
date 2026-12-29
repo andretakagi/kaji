@@ -756,7 +756,8 @@ function StepHTTPSContent({
 					maxLength={254}
 				/>
 				<div className="field-hint">
-					Used by Let's Encrypt for certificate expiry notices and account recovery.
+					Optional contact email for ACME certificates. Internal CA does not need an email or DNS
+					token.
 				</div>
 			</div>
 			<div className="auth-field">

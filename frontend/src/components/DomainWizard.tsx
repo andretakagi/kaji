@@ -46,7 +46,7 @@ export default function DomainWizard({ onCreate, onCancel, existingDomains }: Pr
 						className={`wizard-step${i === step ? " active" : ""}${i < step ? " completed" : ""}`}
 						onClick={() => handleStepClick(i)}
 						tabIndex={i < step || i <= highestStep ? 0 : -1}
-						disabled={i > step && i > highestStep}
+						disabled={submitting || (i > step && i > highestStep)}
 					>
 						{i > 0 && <div className="wizard-step-connector" />}
 						<div className="wizard-step-number">{i + 1}</div>
@@ -70,7 +70,7 @@ export default function DomainWizard({ onCreate, onCancel, existingDomains }: Pr
 
 				{step === 3 && <PathsStep model={model} />}
 
-				{step === 4 && <WizardReview data={data} onEditStep={setStep} />}
+				{step === 4 && <WizardReview data={data} onEditStep={setStep} disabled={submitting} />}
 			</div>
 
 			<div className="wizard-nav">

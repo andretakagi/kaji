@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import { cn } from "../cn";
 import type {
+	CertificateSource,
 	DomainToggles,
 	ErrorConfig,
 	FileServerConfig,
@@ -29,6 +30,7 @@ import {
 import { getErrorMessage } from "../utils/getErrorMessage";
 import { moveStripPrefix, pathPrefix } from "../utils/pathPrefix";
 import { pathMatchWarning, validateRule } from "../utils/validate";
+import CertificateSourceField from "./CertificateSourceField";
 import CollapsibleCard from "./CollapsibleCard";
 import { ConfirmDeleteButton } from "./ConfirmDeleteButton";
 import { DomainToggleGrid } from "./DomainToggleGrid";
@@ -105,6 +107,7 @@ export function normalizeRule(rule: Rule): Rule {
 export type RuleCardKind = "domain" | "subdomain" | "path";
 
 export interface RuleCardSavePayload {
+	certificateSource?: CertificateSource;
 	rule: UpdateRuleRequest;
 	toggles: DomainToggles;
 	pathMatch?: PathMatch;
@@ -114,6 +117,7 @@ export interface RuleCardSavePayload {
 }
 
 interface RuleCardProps {
+	certificateSource?: CertificateSource;
 	kind: RuleCardKind;
 	hostLabel: string;
 	rule: Rule;
@@ -144,6 +148,7 @@ interface RuleCardProps {
 }
 
 export default function RuleCard({
+	certificateSource = "automatic",
 	kind,
 	hostLabel,
 	rule,
@@ -188,6 +193,7 @@ export default function RuleCard({
 		r.handler_type === "error" ? (r.handler_config as ErrorConfig).message : undefined;
 
 	const [editing, setEditing] = useState(isCreate);
+	const [editedCertificateSource, setEditedCertificateSource] = useState(certificateSource);
 	const [editedRule, setEditedRule] = useState<Rule>(normalizeRule(rule));
 	const [editedToggles, setEditedToggles] = useState<DomainToggles>(normalizeToggles(toggles));
 	const [editedPathMatch, setEditedPathMatch] = useState<PathMatch>(pathMatch ?? "prefix");
@@ -210,6 +216,7 @@ export default function RuleCard({
 	};
 
 	const seedFromProps = () => {
+		setEditedCertificateSource(certificateSource);
 		setEditedRule(normalizeRule(rule));
 		setEditedToggles(normalizeToggles(toggles));
 		setEditedPathMatch(pathMatch ?? "prefix");
@@ -247,6 +254,7 @@ export default function RuleCard({
 		setSavingEdit(true);
 		try {
 			await onSave({
+				...(!isPath ? { certificateSource: editedCertificateSource } : {}),
 				rule: {
 					handler_type: editedRule.handler_type,
 					handler_config: editedRule.handler_config,
@@ -344,6 +352,13 @@ export default function RuleCard({
 			<div className="rule-card-body">
 				{editing ? (
 					<>
+						{!isPath && (
+							<CertificateSourceField
+								value={editedCertificateSource}
+								onChange={setEditedCertificateSource}
+								disabled={savingEdit || saving}
+							/>
+						)}
 						{isPath && (
 							<div className="rule-card-section">
 								<h4 className="rule-card-section-title">Path</h4>
@@ -475,6 +490,12 @@ export default function RuleCard({
 					</>
 				) : (
 					<>
+						{!isPath && (
+							<div className="rule-card-section">
+								<h4 className="rule-card-section-title">Certificate source</h4>
+								<span>{certificateSource === "internal" ? "Internal CA" : "Automatic"}</span>
+							</div>
+						)}
 						<div className="rule-card-section">
 							<h4 className="rule-card-section-title">Rule</h4>
 							<RuleDetails rule={normalizeRule(rule)} />

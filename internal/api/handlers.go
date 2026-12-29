@@ -124,6 +124,7 @@ func RegisterRoutes(mux *http.ServeMux, store *config.ConfigStore, mgr system.Ca
 	mux.HandleFunc("PUT /api/snapshots/settings", handleSnapshotSettings(ss))
 
 	mux.HandleFunc("GET /api/certificates", handleCertificatesList(store, cc))
+	mux.HandleFunc("GET /api/certificates/local-root", handleLocalRootDownload(cc))
 	mux.HandleFunc("POST /api/certificates/renew", handleCertificateRenew(store))
 	mux.HandleFunc("DELETE /api/certificates/{issuer}/{domain}", handleCertificateDelete(store, cc))
 	mux.HandleFunc("GET /api/certificates/{issuer}/{domain}/download", handleCertificateDownload(store))
@@ -314,6 +315,11 @@ func parseIntParam(w http.ResponseWriter, q url.Values, name string, min, max in
 
 func caddyError(w http.ResponseWriter, handler string, err error) {
 	log.Printf("%s: %v", handler, err)
+	var conflict *caddy.TLSPolicyConflict
+	if errors.As(err, &conflict) {
+		writeError(w, conflict.Error(), http.StatusConflict)
+		return
+	}
 	if errors.Is(err, caddy.ErrEmptyWhitelist) {
 		writeError(w, "An active IP whitelist cannot be empty. Add an address or disable IP filtering.", http.StatusBadRequest)
 		return

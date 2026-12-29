@@ -205,6 +205,40 @@ func TestBuildZIPNoSnapshots(t *testing.T) {
 	}
 }
 
+func TestBuildZIPCustomInternalIssuer(t *testing.T) {
+	raw := json.RawMessage(`{"apps":{"http":{"servers":{"srv0":{"routes":[{"match":[{"host":["home.test"]}],"handle":[{"handler":"static_response","body":"ok"}]}]}}},"tls":{"automation":{"policies":[{"subjects":["home.test"],"issuers":[{"module":"internal","lifetime":"1h"}]}]}}}}`)
+	cc := fakeCaddyServer(t, raw)
+	store := config.NewStore(config.DefaultConfig())
+	ss := snapshot.NewStore(t.TempDir())
+	var buf bytes.Buffer
+	if err := BuildZIP(&buf, cc, store, ss, "1.7.0"); err != nil {
+		t.Fatal(err)
+	}
+	backup, err := ParseZIP(bytes.NewReader(buf.Bytes()), int64(buf.Len()), "1.7.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(backup.CaddyConfig, raw) {
+		t.Fatal("backup changed the original Caddy configuration")
+	}
+	zr, err := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	notice := false
+	for _, file := range zr.File {
+		if file.Name == "kaji-export/Caddyfile" {
+			t.Fatal("backup includes a lossy Caddyfile")
+		}
+		if file.Name == "kaji-export/Caddyfile-unavailable.txt" {
+			notice = true
+		}
+	}
+	if !notice {
+		t.Fatal("missing explanation for omitted Caddyfile")
+	}
+}
+
 func TestBuildAndParseRoundTrip(t *testing.T) {
 	caddyConfig := json.RawMessage(`{"apps":{"http":{"servers":{"srv0":{"routes":[]}}}}}`)
 	cc := fakeCaddyServer(t, caddyConfig)

@@ -27,22 +27,24 @@ type SyncPath struct {
 }
 
 type SyncSubdomain struct {
-	ID      string
-	Name    string
-	Enabled bool
-	Toggles DomainToggles
-	Rule    SyncRule
-	Paths   []SyncPath
+	CertificateSource CertificateSource
+	ID                string
+	Name              string
+	Enabled           bool
+	Toggles           DomainToggles
+	Rule              SyncRule
+	Paths             []SyncPath
 }
 
 type SyncDomain struct {
-	ID         string
-	Name       string
-	Enabled    bool
-	Toggles    DomainToggles
-	Rule       SyncRule
-	Subdomains []SyncSubdomain
-	Paths      []SyncPath
+	CertificateSource CertificateSource
+	ID                string
+	Name              string
+	Enabled           bool
+	Toggles           DomainToggles
+	Rule              SyncRule
+	Subdomains        []SyncSubdomain
+	Paths             []SyncPath
 }
 
 type SyncResult struct {
@@ -408,7 +410,14 @@ func SyncDomains(cc *Client, domains []SyncDomain, resolveIPs func(string) ([]st
 	if err != nil {
 		return nil, fmt.Errorf("capturing config before sync: %w", err)
 	}
-	result, err := syncDomains(cc, domains, desired)
+	var result *SyncResult
+	finishTLS, err := cc.prepareTLS(previous, domains, desired)
+	if err == nil {
+		result, err = syncDomains(cc, domains, desired)
+	}
+	if err == nil {
+		err = finishTLS()
+	}
 	if err != nil {
 		if previous == nil {
 			previous = json.RawMessage(`{}`)

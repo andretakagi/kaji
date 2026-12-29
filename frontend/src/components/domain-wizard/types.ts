@@ -1,4 +1,5 @@
 import type {
+	CertificateSource,
 	DomainToggles,
 	HandlerConfigValue,
 	HandlerType,
@@ -21,6 +22,7 @@ export interface WizardPath {
 }
 
 export interface WizardSubdomain {
+	certificateSource: CertificateSource;
 	key: number;
 	prefix: string;
 	rule: {
@@ -33,6 +35,7 @@ export interface WizardSubdomain {
 }
 
 export interface WizardData {
+	certificateSource: CertificateSource;
 	name: string;
 	toggles: DomainToggles;
 	rootRule: {

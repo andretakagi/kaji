@@ -1,22 +1,29 @@
 import { useId, useState } from "react";
-import type { CreateSubdomainRequest, Rule } from "../types/domain";
+import type { CertificateSource, CreateSubdomainRequest, Rule } from "../types/domain";
 import {
 	defaultDomainToggles,
 	defaultReverseProxyConfig,
 	rewriteForHandler,
 } from "../types/domain";
 import { getErrorMessage } from "../utils/getErrorMessage";
+import CertificateSourceField from "./CertificateSourceField";
 import RuleEditor from "./RuleEditor";
 
 interface SubdomainFormProps {
+	certificateSource: CertificateSource;
 	onSubmit: (req: CreateSubdomainRequest) => Promise<void>;
 	onCancel: () => void;
 }
 
-export default function SubdomainForm({ onSubmit, onCancel }: SubdomainFormProps) {
+export default function SubdomainForm({
+	certificateSource,
+	onSubmit,
+	onCancel,
+}: SubdomainFormProps) {
 	const formId = useId();
 
 	const [name, setName] = useState("");
+	const [source, setSource] = useState(certificateSource);
 	const [rule, setRule] = useState<Rule>({
 		handler_type: "reverse_proxy",
 		handler_config: { ...defaultReverseProxyConfig },
@@ -37,6 +44,7 @@ export default function SubdomainForm({ onSubmit, onCancel }: SubdomainFormProps
 		}
 
 		const req: CreateSubdomainRequest = {
+			certificate_source: source,
 			name: trimmed,
 			rule: {
 				handler_type: rule.handler_type,
@@ -75,7 +83,14 @@ export default function SubdomainForm({ onSubmit, onCancel }: SubdomainFormProps
 				</div>
 			</div>
 
-			<RuleEditor allowNone value={rule} onChange={setRule} idPrefix={`subdomain-rule-${formId}`} />
+			<CertificateSourceField value={source} onChange={setSource} disabled={submitting} />
+			<RuleEditor
+				allowNone
+				value={rule}
+				onChange={setRule}
+				disabled={submitting}
+				idPrefix={`subdomain-rule-${formId}`}
+			/>
 
 			{formError && (
 				<div className="inline-error" role="alert">
