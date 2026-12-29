@@ -27,6 +27,7 @@ import {
 	rewriteForHandler,
 } from "../types/domain";
 import { getErrorMessage } from "../utils/getErrorMessage";
+import { moveStripPrefix, pathPrefix } from "../utils/pathPrefix";
 import { pathMatchWarning, validateRule } from "../utils/validate";
 import CollapsibleCard from "./CollapsibleCard";
 import { ConfirmDeleteButton } from "./ConfirmDeleteButton";
@@ -195,6 +196,18 @@ export default function RuleCard({
 	const [editedHasOverrides, setEditedHasOverrides] = useState<boolean>(!!hasOverrides);
 	const [savingEdit, setSavingEdit] = useState(false);
 	const [formError, setFormError] = useState<string | null>(null);
+	const changePath = (match: PathMatch, value: string) => {
+		setEditedRule((prev) => ({
+			...prev,
+			rewrite: moveStripPrefix(
+				prev.rewrite,
+				pathPrefix(editedPathMatch, editedMatchValue),
+				pathPrefix(match, value),
+			),
+		}));
+		setEditedPathMatch(match);
+		setEditedMatchValue(value);
+	};
 
 	const seedFromProps = () => {
 		setEditedRule(normalizeRule(rule));
@@ -340,7 +353,7 @@ export default function RuleCard({
 										<select
 											id={`path-match-${formId}`}
 											value={editedPathMatch}
-											onChange={(e) => setEditedPathMatch(e.target.value as PathMatch)}
+											onChange={(e) => changePath(e.target.value as PathMatch, editedMatchValue)}
 											disabled={savingEdit}
 										>
 											{pathMatchOptions.map((o) => (
@@ -357,7 +370,7 @@ export default function RuleCard({
 											type="text"
 											placeholder="/api/*"
 											value={editedMatchValue}
-											onChange={(e) => setEditedMatchValue(e.target.value)}
+											onChange={(e) => changePath(editedPathMatch, e.target.value)}
 											maxLength={253}
 											required
 											disabled={savingEdit}
@@ -389,6 +402,8 @@ export default function RuleCard({
 						<div className="rule-card-section">
 							<h4 className="rule-card-section-title">Rule</h4>
 							<RuleEditor
+								prefix={isPath ? pathPrefix(editedPathMatch, editedMatchValue) : undefined}
+								disabled={savingEdit || saving}
 								allowNone={!isPath}
 								value={editedRule}
 								onChange={setEditedRule}

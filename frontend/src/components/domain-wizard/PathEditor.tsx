@@ -1,4 +1,4 @@
-import type { ErrorConfig, HandlerType } from "../../types/domain";
+import type { ErrorConfig, HandlerType, PathMatch } from "../../types/domain";
 import {
 	defaultErrorConfig,
 	defaultFileServerConfig,
@@ -10,6 +10,7 @@ import {
 	pathMatchOptions,
 	rewriteSupported,
 } from "../../types/domain";
+import { moveStripPrefix, pathPrefix } from "../../utils/pathPrefix";
 import { pathMatchWarning } from "../../utils/validate";
 import { DomainToggleGrid } from "../DomainToggleGrid";
 import HandlerConfig from "../HandlerConfig";
@@ -93,7 +94,20 @@ export function PathEditor({
 			<div className="form-row">
 				<div className="form-field">
 					<label htmlFor="wizard-rule-path-match">Path Match</label>
-					<Toggle options={pathMatchOptions} value={pathMatch} onChange={setPathMatch} />
+					<Toggle<PathMatch>
+						options={pathMatchOptions}
+						value={pathMatch}
+						onChange={(next) => {
+							setPathRewrite(
+								moveStripPrefix(
+									pathRewrite,
+									pathPrefix(pathMatch, pathMatchValue),
+									pathPrefix(next, pathMatchValue),
+								) ?? null,
+							);
+							setPathMatch(next);
+						}}
+					/>
 				</div>
 				<div className="form-field">
 					<label htmlFor="wizard-rule-path-value">Path</label>
@@ -108,7 +122,16 @@ export function PathEditor({
 									: "^/api/.*"
 						}
 						value={pathMatchValue}
-						onChange={(e) => setPathMatchValue(e.target.value)}
+						onChange={(e) => {
+							setPathRewrite(
+								moveStripPrefix(
+									pathRewrite,
+									pathPrefix(pathMatch, pathMatchValue),
+									pathPrefix(pathMatch, e.target.value),
+								) ?? null,
+							);
+							setPathMatchValue(e.target.value);
+						}}
 						maxLength={253}
 						required
 					/>
@@ -184,7 +207,11 @@ export function PathEditor({
 			)}
 
 			{rewriteSupported(pathHandlerType) && (
-				<RewriteSection value={pathRewrite} onChange={setPathRewrite} />
+				<RewriteSection
+					prefix={pathPrefix(pathMatch, pathMatchValue)}
+					value={pathRewrite}
+					onChange={setPathRewrite}
+				/>
 			)}
 
 			<div className="rule-form-overrides">
