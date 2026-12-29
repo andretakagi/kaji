@@ -437,6 +437,10 @@ func TestSetACMEEmailCreatesWhenNoPolicies(t *testing.T) {
 	var cascadeBody []byte
 
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /config/{$}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(append(append([]byte(`{"apps":{"tls":{"automation":{"policies":`), []byte("null")...), []byte(`}}}}`)...))
+	})
 	// policies path returns 404 / null to trigger the create path
 	mux.HandleFunc("GET /config/apps/tls/automation/policies", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -485,6 +489,10 @@ func TestSetACMEEmailUpdatesCatchAll(t *testing.T) {
 	var patchBody []byte
 
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /config/{$}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(append(append([]byte(`{"apps":{"tls":{"automation":{"policies":`), policiesJSON(policies)...), []byte(`}}}}`)...))
+	})
 	mux.HandleFunc("GET /config/apps/tls/automation/policies", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Write(policiesJSON(policies))
@@ -527,6 +535,10 @@ func TestSetACMEEmailAppendsWhenNoCatchAll(t *testing.T) {
 	var appendBody []byte
 
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /config/{$}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(append(append([]byte(`{"apps":{"tls":{"automation":{"policies":`), policiesJSON(policies)...), []byte(`}}}}`)...))
+	})
 	mux.HandleFunc("GET /config/apps/tls/automation/policies", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Write(policiesJSON(policies))
@@ -728,6 +740,10 @@ func TestSetDNSProviderEnable(t *testing.T) {
 	var captured []capturedRequest
 
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /config/{$}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(append(append([]byte(`{"apps":{"tls":{"automation":{"policies":`), policiesJSON(policies)...), []byte(`}}}}`)...))
+	})
 	mux.HandleFunc("GET /config/apps/tls/automation/policies", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Write(policiesJSON(policies))
@@ -783,6 +799,10 @@ func TestSetDNSProviderDisable(t *testing.T) {
 	var captured []capturedRequest
 
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /config/{$}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(append(append([]byte(`{"apps":{"tls":{"automation":{"policies":`), policiesJSON(policies)...), []byte(`}}}}`)...))
+	})
 	mux.HandleFunc("GET /config/apps/tls/automation/policies", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Write(policiesJSON(policies))
@@ -814,6 +834,10 @@ func TestSetDNSProviderBootstrap(t *testing.T) {
 	var captured []capturedRequest
 
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /config/{$}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(append(append([]byte(`{"apps":{"tls":{"automation":{"policies":`), []byte("null")...), []byte(`}}}}`)...))
+	})
 	mux.HandleFunc("GET /config/apps/tls/automation/policies", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Write([]byte("null"))
@@ -1040,6 +1064,10 @@ func TestSetDNSProviderDisableNoPolicies(t *testing.T) {
 	var captured []capturedRequest
 
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /config/{$}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(append(append([]byte(`{"apps":{"tls":{"automation":{"policies":`), []byte("null")...), []byte(`}}}}`)...))
+	})
 	mux.HandleFunc("GET /config/apps/tls/automation/policies", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Write([]byte("null"))
@@ -1082,6 +1110,10 @@ func TestSetDNSProviderKeepExistingToken(t *testing.T) {
 	var captured []capturedRequest
 
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /config/{$}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(append(append([]byte(`{"apps":{"tls":{"automation":{"policies":`), policiesJSON(policies)...), []byte(`}}}}`)...))
+	})
 	mux.HandleFunc("GET /config/apps/tls/automation/policies", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Write(policiesJSON(policies))

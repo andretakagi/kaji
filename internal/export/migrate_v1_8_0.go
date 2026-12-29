@@ -5,7 +5,7 @@ import "fmt"
 func init() {
 	migrations = append(migrations, Migration{
 		Before:  "1.8.0",
-		Summary: "Add log_skip_rules, error_pages, method_match, request_body_max_size, and load balancing policy defaults",
+		Summary: "Add log_skip_rules, error_pages, method_match, request_body_max_size, certificate_source, and load balancing policy defaults",
 		Fn:      migrateV180,
 	})
 }
@@ -19,6 +19,30 @@ func migrateV180(m map[string]any) []string {
 	changes = append(changes, migrateMethodMatch(m)...)
 	changes = append(changes, migrateRequestBodyMaxSize(m)...)
 	changes = append(changes, migrateLoadBalancingParams(m)...)
+	changes = append(changes, migrateCertificateSources(m)...)
+	return changes
+}
+
+func migrateCertificateSources(m map[string]any) []string {
+	var changes []string
+	domains, _ := m["domains"].([]any)
+	for _, raw := range domains {
+		domain, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		if change := setDefault(domain, "certificate_source", "automatic"); change != "" {
+			changes = append(changes, change)
+		}
+		subs, _ := domain["subdomains"].([]any)
+		for _, rawSub := range subs {
+			if sub, ok := rawSub.(map[string]any); ok {
+				if change := setDefault(sub, "certificate_source", "automatic"); change != "" {
+					changes = append(changes, change)
+				}
+			}
+		}
+	}
 	return changes
 }
 

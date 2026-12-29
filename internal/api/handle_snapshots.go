@@ -80,6 +80,13 @@ func handleSnapshotRestore(ss *snapshot.Store, cc *caddy.Client, store *config.C
 			return
 		}
 
+		if data.AppConfig != nil {
+			var imported config.AppConfig
+			if err := json.Unmarshal(data.AppConfig, &imported); err != nil {
+				writeError(w, "invalid snapshot app config: "+err.Error(), http.StatusBadRequest)
+				return
+			}
+		}
 		if err := cc.ValidateConfig(data.CaddyConfig); err != nil {
 			if errors.Is(err, caddy.ErrValidationRollbackFailed) {
 				caddyError(w, "handleSnapshotRestore", err)

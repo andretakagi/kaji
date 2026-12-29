@@ -3773,13 +3773,16 @@ input:disabled + .toggle-slider {
 
 .wizard-review-item-badges {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--space-1-5);
-	flex-shrink: 0;
+	min-width: 0;
 }
 
 .wizard-review-item-title {
 	display: flex;
+	flex-wrap: wrap;
+	overflow-wrap: anywhere;
 	align-items: center;
 	justify-content: space-between;
 	gap: var(--space-2);

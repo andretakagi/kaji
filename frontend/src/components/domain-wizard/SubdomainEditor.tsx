@@ -8,6 +8,7 @@ import {
 	handlerOptionsWithNone,
 	rewriteSupported,
 } from "../../types/domain";
+import CertificateSourceField from "../CertificateSourceField";
 import { DomainToggleGrid } from "../DomainToggleGrid";
 import HandlerConfig from "../HandlerConfig";
 import { RewriteSection } from "../handler-config/RewriteSection";
@@ -23,6 +24,8 @@ export function SubdomainEditor({
 	model: Pick<
 		WizardDraft,
 		| "data"
+		| "subCertificateSource"
+		| "setSubCertificateSource"
 		| "subPrefix"
 		| "setSubPrefix"
 		| "subHandlerType"
@@ -40,6 +43,8 @@ export function SubdomainEditor({
 }) {
 	const {
 		data,
+		subCertificateSource,
+		setSubCertificateSource,
 		subPrefix,
 		setSubPrefix,
 		subHandlerType,
@@ -55,6 +60,7 @@ export function SubdomainEditor({
 	} = model;
 	return (
 		<>
+			<CertificateSourceField value={subCertificateSource} onChange={setSubCertificateSource} />
 			<div className="form-row">
 				<div className="form-field">
 					<label htmlFor="wizard-sub-prefix">Subdomain</label>

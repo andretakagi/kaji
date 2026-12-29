@@ -22,6 +22,7 @@ Kaji gives you a clean dashboard for managing Caddy reverse proxy routes, TLS ce
 - **Loki push** - Forward access logs to a Loki instance with configurable endpoint, labels, flush interval, and tenant ID.
 - **Caddyfile import/export** - Import existing Caddyfile configs or export current config as a Caddyfile.
 - **Cloudflare DNS** - Built-in `caddy-dns/cloudflare` module for DNS-01 ACME challenges. Supports wildcard certs and domains where HTTP-01 isn't viable.
+- **Internal CA** - Choose Caddy's local CA per domain or subdomain for HTTPS on internal services. Download the public root certificate from Settings.
 - **Auth and API keys** - Optional password auth with API key support for automation.
 - **Single binary, Docker ready** - Go backend with embedded React frontend. Fully offline, no external CDN calls. Multi-arch Docker images for amd64 and arm64.
 
@@ -97,6 +98,32 @@ These environment variables control runtime behavior:
 | `KAJI_CONFIG_PATH` | `/etc/caddy-gui/config.json` | Path to the Kaji config file. Useful for non-standard installs or development. |
 | `CADDY_LOG_DIR` | `/var/log/caddy/` | Directory where Caddy writes log files. The dashboard displays filenames relative to this path and validates that log sinks write within it. |
 
+### HTTPS for internal services
+
+Choose **Internal CA** in a domain or subdomain's Certificate source field. Caddy
+issues and renews these certificates locally, without ACME credentials or internet
+access. Keep Auto HTTPS enabled in Settings > HTTPS. Force HTTPS controls redirects
+separately. Paths use their hostname's certificate.
+
+New subdomains start with their parent's current choice. Existing subdomains keep
+their own choice when the parent changes. **Automatic** leaves certificate selection
+to Caddy's existing policies, including its defaults for local names. Imported TLS
+policies are preserved; an incompatible hostname policy must be changed before
+selecting Internal CA.
+
+In **Settings > HTTPS**, click **Download root certificate**, then install that
+public root in each client device or browser that should trust the internal sites.
+Kaji does not install trust on your behalf. Caddy retains its own trust-install
+behavior. Downloading the root can initialize Caddy's default CA if it does not
+exist yet. Only the public root is downloaded.
+
+Kaji backups and snapshots preserve certificate settings, but do not contain Caddy's
+CA storage. Back up Caddy's data storage separately to preserve the CA identity and
+existing client trust. In the Compose example above, this is the `kaji_caddy_data`
+volume mounted at `/data`. Restoring only the Kaji backup onto fresh Caddy storage
+creates a new CA, whose root must be trusted again. Keep the separate storage backup
+private because it contains CA private material.
+
 ## Development
 
 ```bash
@@ -119,6 +146,15 @@ a development dependency and is not included in the shipped application.
 Coverage includes request ordering, confirmation failures and retries, import dialog
 focus, API key status failures, wizard draft preservation and submitted handler
 settings, theme selection, and narrow-screen navigation.
+
+### Internal CA integration test
+
+Set `KAJI_TEST_CADDY` to a local Caddy binary and run
+`go test ./internal/caddy -run TestInternalCALive -count=1`. The test starts Caddy
+on loopback ports with temporary storage and trust installation disabled. It checks
+issuance, root-based TLS verification, policy lifecycle, and Caddyfile adaptation.
+Outbound HTTP(S) uses an unreachable proxy during the test. This is not a full
+network-isolation test.
 
 ### Styling
 

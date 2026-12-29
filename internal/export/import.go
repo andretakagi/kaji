@@ -391,13 +391,14 @@ func ToSyncDomains(domains []config.Domain) []caddy.SyncDomain {
 	result := make([]caddy.SyncDomain, len(domains))
 	for i, d := range domains {
 		result[i] = caddy.SyncDomain{
-			ID:         d.ID,
-			Name:       d.Name,
-			Enabled:    d.Enabled,
-			Toggles:    d.Toggles,
-			Rule:       toSyncRule(d.Rule),
-			Subdomains: toSyncSubdomains(d.Subdomains),
-			Paths:      toSyncPaths(d.Paths),
+			CertificateSource: d.CertificateSource,
+			ID:                d.ID,
+			Name:              d.Name,
+			Enabled:           d.Enabled,
+			Toggles:           d.Toggles,
+			Rule:              toSyncRule(d.Rule),
+			Subdomains:        toSyncSubdomains(d.Subdomains),
+			Paths:             toSyncPaths(d.Paths),
 		}
 	}
 	return result
@@ -439,12 +440,13 @@ func toSyncSubdomains(subs []config.Subdomain) []caddy.SyncSubdomain {
 	out := make([]caddy.SyncSubdomain, len(subs))
 	for i, s := range subs {
 		out[i] = caddy.SyncSubdomain{
-			ID:      s.ID,
-			Name:    s.Name,
-			Enabled: s.Enabled,
-			Toggles: s.Toggles,
-			Rule:    toSyncRule(s.Rule),
-			Paths:   toSyncPaths(s.Paths),
+			CertificateSource: s.CertificateSource,
+			ID:                s.ID,
+			Name:              s.Name,
+			Enabled:           s.Enabled,
+			Toggles:           s.Toggles,
+			Rule:              toSyncRule(s.Rule),
+			Paths:             toSyncPaths(s.Paths),
 		}
 	}
 	return out

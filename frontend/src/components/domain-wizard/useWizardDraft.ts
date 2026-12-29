@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import type {
+	CertificateSource,
 	CreateDomainFullRequest,
 	Domain,
 	DomainToggles,
@@ -35,6 +36,7 @@ export function useWizardDraft(
 	const [urlInput, setUrlInput] = useState("");
 
 	const [data, setData] = useState<WizardData>({
+		certificateSource: "automatic",
 		name: "",
 		toggles: { ...defaultDomainToggles },
 		rootRule: {
@@ -65,6 +67,7 @@ export function useWizardDraft(
 	const [subFormActive, setSubFormActive] = useState(false);
 	const [editingSubIndex, setEditingSubIndex] = useState<number | null>(null);
 	const [subPrefix, setSubPrefix] = useState("");
+	const [subCertificateSource, setSubCertificateSource] = useState<CertificateSource>("automatic");
 	const [subHandlerType, setSubHandlerType] = useState<HandlerSelection>("none");
 	const [subHandlerConfig, setSubHandlerConfig] = useState<HandlerConfigValue>({
 		...defaultReverseProxyConfig,
@@ -74,13 +77,14 @@ export function useWizardDraft(
 	const [subToggles, setSubToggles] = useState<DomainToggles>({ ...defaultDomainToggles });
 
 	const resetSubForm = useCallback(() => {
+		setSubCertificateSource(data.certificateSource);
 		setSubPrefix("");
 		setSubHandlerType("none");
 		setSubHandlerConfig({ ...defaultReverseProxyConfig });
 		setSubRewrite(null);
 		setSubTogglesOpen(false);
 		setSubToggles({ ...data.toggles });
-	}, [data.toggles]);
+	}, [data.toggles, data.certificateSource]);
 
 	const resetPathForm = useCallback(() => {
 		setPathTarget("");
@@ -172,6 +176,7 @@ export function useWizardDraft(
 								{
 									key: subKeyRef.current,
 									prefix,
+									certificateSource: prev.certificateSource,
 									rule: {
 										handlerType: "none",
 										handlerConfig: {},
@@ -187,6 +192,7 @@ export function useWizardDraft(
 				setPathFormActive(true);
 				goToStep(3);
 			} else if (parsed.subPrefix) {
+				resetSubForm();
 				setSubPrefix(parsed.subPrefix);
 				setSubFormActive(true);
 				goToStep(2);
@@ -321,6 +327,7 @@ export function useWizardDraft(
 		}
 		subKeyRef.current += 1;
 		const newSub: WizardSubdomain = {
+			certificateSource: subCertificateSource,
 			key: subKeyRef.current,
 			prefix: trimmed,
 			rule: {
@@ -345,6 +352,7 @@ export function useWizardDraft(
 
 	const startEditSub = (index: number) => {
 		const sub = data.subdomains[index];
+		setSubCertificateSource(sub.certificateSource);
 		setSubPrefix(sub.prefix);
 		setSubHandlerType(sub.rule.handlerType);
 		setSubHandlerConfig(sub.rule.handlerConfig);
@@ -397,6 +405,7 @@ export function useWizardDraft(
 					? {
 							...s,
 							prefix: trimmed,
+							certificateSource: subCertificateSource,
 							rule: {
 								handlerType: subHandlerType,
 								handlerConfig: subHandlerType === "none" ? {} : subHandlerConfig,
@@ -619,6 +628,8 @@ export function useWizardDraft(
 		editingSubIndex,
 		setEditingSubIndex,
 		subPrefix,
+		subCertificateSource,
+		setSubCertificateSource,
 		setSubPrefix,
 		subHandlerType,
 		setSubHandlerType,

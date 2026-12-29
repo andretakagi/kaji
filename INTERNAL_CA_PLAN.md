@@ -1,6 +1,6 @@
 # Internal CA support for 1.8
 
-Status: proposed. This draft PR contains the implementation plan only.
+Status: implemented. Validation results are recorded below.
 
 ## Goal and behavior
 
@@ -36,7 +36,7 @@ Let users select Caddy's built-in local CA per domain or subdomain, with public 
 
 Use a named certificate-source type with `automatic` and `internal` values. Add `certificate_source` to Domain and Subdomain, outside Rule and DomainToggles.
 
-Missing or empty stored values normalize to Automatic. Domain creation defaults to Automatic; omitted subdomain selection copies its parent's current value. Update requests use an optional field: omission preserves the stored value, so older clients cannot reset it during unrelated edits. Reject other explicit values before mutation, including during config load and backup/snapshot restore.
+Missing or empty stored values normalize to Automatic. Domain creation defaults to Automatic; omitted subdomain selection copies its parent's current value. Update requests distinguish omission from an explicit value: omission preserves the stored value, so older clients cannot reset it during unrelated edits. Reject invalid explicit values, including null, before mutation, including during config load and backup/snapshot restore.
 
 Extend the existing `Before: "1.8.0"` migration with `setDefault` on each domain and subdomain. Preserve existing values and make the migration idempotent. Keep application versions and the Unreleased heading unchanged.
 
@@ -47,11 +47,13 @@ flowchart TD
 	A[Hostname edit] --> B[Validate source]
 	B --> C[mutateAndSync]
 	C --> D[Capture app and Caddy state]
-	D --> E[Reconcile TLS policies]
+	D --> E[Stage new and retiring TLS policies]
 	E --> F[Apply routes and existing sync work]
-	F --> G[Persist successful state]
+	F --> I[Remove retired TLS policies]
+	I --> G[Persist successful state]
 	E -->|Failure| H[Restore previous app and Caddy state]
 	F -->|Failure| H
+	I -->|Failure| H
 ```
 
 Add `internal/caddy/tls.go` and `internal/caddy/tls_test.go` for policy parsing and reconciliation.
@@ -59,7 +61,7 @@ Add `internal/caddy/tls.go` and `internal/caddy/tls_test.go` for policy parsing 
 - Use subject-specific policies with stable `@id` values prefixed `kaji_tls_`, derived from the domain/subdomain ID. Select issuer `internal` and CA `local`.
 - Include only enabled hosts with active routes, including hosts whose root handler is None but paths are active. Follow existing parent-disable semantics.
 - Caddy applies the first matching policy. Place managed exact-host policies before broader policies, preserving unrelated policy order and raw fields.
-- Build the target list and replace it once. Create missing parent objects without replacing sibling TLS/PKI settings.
+- Stage the target policies while retaining the previous policies for hosts whose routes will be removed. Remove those retiring policies after route updates succeed. Create missing parent objects without replacing sibling TLS/PKI settings.
 - Rename changes the subject. Disable, delete, or return to Automatic removes only Kaji-owned policies. Do not delete certificates or CA files.
 - Preserve imported policies. Reuse compatible local-CA policies. Reject an explicit Internal CA selection that overlaps an incompatible subject-specific imported policy, with an actionable error. Cover exact and wildcard overlaps.
 - Run reconciliation even when the route diff is empty. Install internal policies before adding routes to avoid initiating ACME for a new internal host.
@@ -110,4 +112,21 @@ Backup ZIPs preserve certificate configuration, not Caddy's CA identity. Restori
 - [Admin API](https://caddyserver.com/docs/api): JSON IDs and the local CA public-chain endpoint.
 - [Local HTTPS](https://caddyserver.com/docs/automatic-https#local-https): certificate management and client trust.
 
-The retrieved documentation is current, not a verified 2.11.9 snapshot. The local compatibility checks above are required before relying on version-specific behavior. No implementation or live Caddy changes were made while preparing this plan.
+The retrieved documentation is current, not a verified 2.11.9 snapshot. Compatibility was checked with an isolated Caddy 2.11.9 process. Duplicate exact subjects are rejected, exact policies before wildcards take precedence, policy IDs work, and switching between local issuers obtained a new certificate despite an existing cached certificate. Kaji does not delete stored certificates when changing sources.
+
+## Implementation notes
+
+- ACME email and DNS edits preserve raw issuer fields and share the sync lock with hostname policy updates. Policy conflicts return an actionable HTTP 409 response.
+- Certificate source is stored independently on domains and subdomains. The existing 1.8.0 migration seeds omitted values. Application versions were not changed.
+- Caddy configuration persists as JSON, retaining managed policy IDs. Caddyfile export emits `tls internal`; unsupported custom internal issuer options fail export instead of being discarded.
+- Certificate-only edits avoid a separate rule save. Wizard review titles and badges wrap on phones.
+- The root download returns a parsed public root certificate only. No trust store installation or CA private storage export was added.
+
+## Validation
+
+- Focused Go tests cover creation defaults, omitted updates, invalid sources, independent subdomains, saved config reload, policy conflict rollback, setup and Settings backup restore, snapshot restore, and download authentication/errors.
+- TLS tests cover policy lifecycle, imported policy compatibility, unknown issuer field preservation, bounded certificate parsing, and Caddyfile output.
+- The optional `TestInternalCALive` test uses isolated storage and disables trust installation. It verifies HTTPS with the downloaded root, repeated sync, rename, disable/re-enable, Automatic selection, deletion, restore, and process restart.
+- Caddy 2.11.9 passed that integration test with the Go race detector and an OS policy blocking outbound connections except loopback. A separate external TCP connection was rejected with `Operation not permitted`. Concurrent ACME settings and hostname sync retained both changes.
+- Frontend Biome, type checking, all 34 browser tests, and the production build passed. Feature tests cover both themes at 320 px, source validation, independent subdomain choices, failed edits and reload, explicit root download/retry, and HTTPS saving without an ACME email.
+- Go formatting, `go vet ./...`, `go test ./...`, and `go test -race ./...` passed. Failure tests cover staging, route updates, and final policy removal. Both new config fields have defaults in the existing 1.8.0 migration.

@@ -378,6 +378,9 @@ func migrateActiveCaddyDomains(cc *caddy.Client) []config.Domain {
 					Rewrite:       params.Rewrite,
 				},
 			}
+			if source, err := caddy.HostCertificateSource(raw, params.Domain); err == nil {
+				domain.CertificateSource = source
+			}
 			domains = append(domains, domain)
 		}
 	}

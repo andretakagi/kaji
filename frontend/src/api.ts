@@ -574,6 +574,17 @@ export function deleteCertificate(
 	);
 }
 
+export async function downloadLocalRootCertificate(): Promise<void> {
+	const res = await sendRequest("/api/certificates/local-root");
+	const blob = await res.blob();
+	const url = URL.createObjectURL(blob);
+	const a = document.createElement("a");
+	a.href = url;
+	a.download = "caddy-local-root.crt";
+	a.click();
+	setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export function downloadCertificate(issuerKey: string, domain: string): void {
 	const url = `/api/certificates/${encodeURIComponent(issuerKey)}/${encodeURIComponent(domain)}/download`;
 	const a = document.createElement("a");

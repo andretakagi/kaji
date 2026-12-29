@@ -9,6 +9,7 @@ All notable changes to Kaji are documented in this file.
 - Reverse proxy upstream configuration now starts with a mode selector: Single Upstream or Load Balancer. Single mode shows one upstream field. Load Balancer mode shows a strategy dropdown and a unified upstream list instead of a separate primary upstream with additional upstreams buried under a toggle.
 
 ### Added
+- Internal CA certificate selection per domain and subdomain, with a public root certificate download in Settings > HTTPS for trusting internal services.
 - Path editors offer Keep prefix and Strip prefix controls for sending requests to services hosted under a subpath.
 - Six more load balancing policies: Weighted Round Robin (set a per-upstream weight), Client IP Hash, URI Hash, Query Parameter, Header Field, and Cookie (sticky sessions with an optional signing secret). Query, Header, and Cookie policies take a key naming the parameter, header, or cookie to route on.
 - HTTP method matching on paths. Select which methods (GET, POST, PUT, etc.) a path should match using toggle chips in the path editor. Defaults to all methods when none are selected.
@@ -30,6 +31,8 @@ All notable changes to Kaji are documented in this file.
 - Log category toggles on the Default Log card (previously "Caddy System Log"), controlling which Caddy log categories are written.
 
 ### Fixed
+- Changing ACME email or DNS challenge settings preserves other issuer settings and internal CA policies.
+- Wizard review labels and badges wrap on narrow phone screens.
 - Caddyfile export writes one site block per domain or subdomain. Path rules export as matched `handle` blocks in the order Caddy applies them, instead of separate site blocks that lost their paths and that Caddy rejects as duplicates. Log skip rules no longer export as empty reverse proxies.
 - Caddyfile export quotes static response bodies that contain quotes or backslashes.
 - Turning off the access log for a path stops logging its requests. Previously the path was still logged under its domain's log.

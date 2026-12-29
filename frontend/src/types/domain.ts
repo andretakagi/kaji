@@ -8,6 +8,8 @@ export interface BasicAuth {
 
 export type AuthMode = "off" | "basic" | "forward";
 
+export type CertificateSource = "automatic" | "internal";
+
 export interface AuthToggle {
 	mode: AuthMode;
 	basic_auth: BasicAuth;
@@ -176,6 +178,7 @@ export interface Path {
 }
 
 export interface Subdomain {
+	certificate_source?: CertificateSource;
 	id: string;
 	name: string;
 	enabled: boolean;
@@ -185,6 +188,7 @@ export interface Subdomain {
 }
 
 export interface Domain {
+	certificate_source?: CertificateSource;
 	id: string;
 	name: string;
 	enabled: boolean;
@@ -213,6 +217,7 @@ export interface CreatePathRequest {
 export type UpdatePathRequest = CreatePathRequest;
 
 export interface CreateSubdomainRequest {
+	certificate_source?: CertificateSource;
 	name: string;
 	rule: UpdateRuleRequest;
 	toggles?: DomainToggles;
@@ -220,16 +225,19 @@ export interface CreateSubdomainRequest {
 }
 
 export interface UpdateSubdomainRequest {
+	certificate_source?: CertificateSource;
 	name: string;
 	toggles: DomainToggles;
 }
 
 export interface UpdateDomainRequest {
+	certificate_source?: CertificateSource;
 	name: string;
 	toggles: DomainToggles;
 }
 
 export interface CreateDomainFullRequest {
+	certificate_source?: CertificateSource;
 	name: string;
 	toggles: DomainToggles;
 	rule: UpdateRuleRequest;

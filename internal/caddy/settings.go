@@ -414,60 +414,14 @@ func (c *Client) GetACMEEmail() (string, error) {
 }
 
 func (c *Client) SetACMEEmail(email string) error {
-	raw, err := c.GetConfigPath(tlsPoliciesPath)
-	if err != nil {
-		automation := map[string]any{
-			"policies": []map[string]any{
-				{
-					"issuers": []map[string]any{
-						{"module": "acme", "email": email},
-					},
-				},
-			},
-		}
-		if err := c.SetConfigCascade(tlsAutomationPath, automation); err != nil {
-			return fmt.Errorf("failed to bootstrap TLS config: %w", err)
-		}
-		return nil
-	}
-
-	var policies []json.RawMessage
-	if err := json.Unmarshal(raw, &policies); err != nil {
-		return fmt.Errorf("failed to parse TLS policies: %w", err)
-	}
-
-	// Find the catch-all policy (no subjects)
-	for i, rawPolicy := range policies {
-		var p struct {
-			Subjects []string `json:"subjects"`
-		}
-		if json.Unmarshal(rawPolicy, &p) != nil {
-			continue
-		}
-		if len(p.Subjects) > 0 {
-			continue
-		}
-		// Found catch-all - update its ACME issuer email
-		issuer := map[string]any{"module": "acme", "email": email}
-		issuers := []map[string]any{issuer}
-		data, err := json.Marshal(issuers)
+	return c.updateACMEIssuer(true, func(issuer map[string]json.RawMessage) error {
+		data, err := json.Marshal(email)
 		if err != nil {
-			return fmt.Errorf("failed to marshal ACME issuers: %w", err)
+			return err
 		}
-		return c.PatchConfigPath(tlsPolicyIssuersPath(i), data)
-	}
-
-	// No catch-all found - append a new policy
-	newPolicy := map[string]any{
-		"issuers": []map[string]any{
-			{"module": "acme", "email": email},
-		},
-	}
-	data, err := json.Marshal(newPolicy)
-	if err != nil {
-		return fmt.Errorf("failed to marshal TLS policy: %w", err)
-	}
-	return c.SetConfigPath(tlsPoliciesPath+"/", data)
+		issuer["email"] = data
+		return nil
+	})
 }
 
 func (c *Client) GetDNSProvider() (*DNSProviderResult, error) {
@@ -503,113 +457,141 @@ func (c *Client) GetDNSProvider() (*DNSProviderResult, error) {
 }
 
 func (c *Client) SetDNSProvider(apiToken string, enabled bool) error {
-	raw, err := c.GetConfigPath(tlsPoliciesPath)
-	if err != nil {
-		if !enabled {
-			return nil
-		}
-		automation := map[string]any{
-			"policies": []map[string]any{
-				{
-					"issuers": []map[string]any{
-						{
-							"module": "acme",
-							"challenges": map[string]any{
-								"dns": map[string]any{
-									"provider": map[string]any{
-										"name":      "cloudflare",
-										"api_token": apiToken,
-									},
-								},
-							},
-						},
-					},
-				},
-			},
-		}
-		return c.SetConfigCascade(tlsAutomationPath, automation)
-	}
-
-	var policies []json.RawMessage
-	if err := json.Unmarshal(raw, &policies); err != nil {
-		return fmt.Errorf("failed to parse TLS policies: %w", err)
-	}
-
-	for i, rawPolicy := range policies {
-		var p struct {
-			Subjects []string `json:"subjects"`
-		}
-		if json.Unmarshal(rawPolicy, &p) != nil {
-			continue
-		}
-		if len(p.Subjects) > 0 {
-			continue
-		}
-
-		var policy tlsPolicy
-		if err := json.Unmarshal(rawPolicy, &policy); err != nil {
-			return fmt.Errorf("failed to parse catch-all policy: %w", err)
-		}
-
-		acmeIdx := -1
-		for j, iss := range policy.Issuers {
-			if iss.Module == "acme" {
-				acmeIdx = j
-				break
+	return c.updateACMEIssuer(enabled, func(issuer map[string]json.RawMessage) error {
+		token := apiToken
+		challenges := map[string]json.RawMessage{}
+		if raw := issuer["challenges"]; len(raw) > 0 && string(raw) != "null" {
+			if err := json.Unmarshal(raw, &challenges); err != nil {
+				return err
 			}
 		}
-		if acmeIdx == -1 {
-			policy.Issuers = append(policy.Issuers, tlsIssuer{Module: "acme"})
-			acmeIdx = len(policy.Issuers) - 1
-		}
-
 		if enabled {
-			if apiToken == "" && policy.Issuers[acmeIdx].Challenges != nil {
-				apiToken = policy.Issuers[acmeIdx].Challenges.DNS.Provider.APIToken
+			dns := map[string]json.RawMessage{}
+			if raw := challenges["dns"]; len(raw) > 0 && string(raw) != "null" {
+				if err := json.Unmarshal(raw, &dns); err != nil {
+					return err
+				}
 			}
-			if apiToken == "" {
+			if token == "" {
+				var provider dnsProvider
+				if json.Unmarshal(dns["provider"], &provider) == nil && provider.Name == "cloudflare" {
+					token = provider.APIToken
+				}
+			}
+			if token == "" {
 				return fmt.Errorf("API token is required to enable DNS challenge")
 			}
-			policy.Issuers[acmeIdx].Challenges = &dnsChallenges{}
-			policy.Issuers[acmeIdx].Challenges.DNS.Provider = dnsProvider{
-				Name:     "cloudflare",
-				APIToken: apiToken,
+			provider, err := json.Marshal(dnsProvider{Name: "cloudflare", APIToken: token})
+			if err != nil {
+				return err
 			}
+			dns["provider"] = provider
+			data, err := json.Marshal(dns)
+			if err != nil {
+				return err
+			}
+			challenges["dns"] = data
 		} else {
-			policy.Issuers[acmeIdx].Challenges = nil
+			delete(challenges, "dns")
 		}
+		if len(challenges) == 0 {
+			delete(issuer, "challenges")
+		} else {
+			data, err := json.Marshal(challenges)
+			if err != nil {
+				return err
+			}
+			issuer["challenges"] = data
+		}
+		return nil
+	})
+}
 
-		data, err := json.Marshal(policy.Issuers)
-		if err != nil {
-			return fmt.Errorf("failed to marshal issuers: %w", err)
-		}
-		return c.PatchConfigPath(tlsPolicyIssuersPath(i), data)
+func (c *Client) updateACMEIssuer(create bool, update func(map[string]json.RawMessage) error) error {
+	syncMu.Lock()
+	defer syncMu.Unlock()
+	raw, err := c.GetConfig()
+	if err != nil {
+		return err
 	}
-
-	if !enabled {
+	policies, err := readAutomationPolicies(raw)
+	if err != nil {
+		return err
+	}
+	for i, data := range policies {
+		var policy automationPolicy
+		if err := json.Unmarshal(data, &policy); err != nil {
+			return err
+		}
+		if len(policy.Subjects) > 0 {
+			continue
+		}
+		issuers := policy.Issuers
+		found := false
+		for j, rawIssuer := range issuers {
+			var issuer map[string]json.RawMessage
+			if err := json.Unmarshal(rawIssuer, &issuer); err != nil {
+				return err
+			}
+			var module string
+			if err := json.Unmarshal(issuer["module"], &module); err != nil {
+				return err
+			}
+			if module != "acme" {
+				continue
+			}
+			if err := update(issuer); err != nil {
+				return err
+			}
+			encoded, err := json.Marshal(issuer)
+			if err != nil {
+				return err
+			}
+			issuers[j] = encoded
+			found = true
+		}
+		if !found {
+			if !create {
+				return nil
+			}
+			if len(issuers) > 0 {
+				return &TLSPolicyConflict{Message: "the default TLS policy uses a non-ACME issuer; update that policy before changing ACME settings"}
+			}
+			issuer := map[string]json.RawMessage{"module": json.RawMessage(`"acme"`)}
+			if err := update(issuer); err != nil {
+				return err
+			}
+			encoded, err := json.Marshal(issuer)
+			if err != nil {
+				return err
+			}
+			issuers = append(issuers, encoded)
+		}
+		encoded, err := json.Marshal(issuers)
+		if err != nil {
+			return err
+		}
+		if policy.Issuers == nil {
+			return c.SetConfigPath(tlsPolicyIssuersPath(i), encoded)
+		}
+		return c.PatchConfigPath(tlsPolicyIssuersPath(i), encoded)
+	}
+	if !create {
 		return nil
 	}
-
-	newPolicy := map[string]any{
-		"issuers": []map[string]any{
-			{
-				"module": "acme",
-				"challenges": map[string]any{
-					"dns": map[string]any{
-						"provider": map[string]any{
-							"name":      "cloudflare",
-							"api_token": apiToken,
-						},
-					},
-				},
-			},
-		},
+	issuer := map[string]json.RawMessage{"module": json.RawMessage(`"acme"`)}
+	if err := update(issuer); err != nil {
+		return err
 	}
-	data, err := json.Marshal(newPolicy)
+	policy := map[string]any{"issuers": []map[string]json.RawMessage{issuer}}
+	if policies == nil {
+		return c.SetConfigCascade(tlsPoliciesPath, []any{policy})
+	}
+	encoded, err := json.Marshal(policy)
 	if err != nil {
-		return fmt.Errorf("failed to marshal TLS policy: %w", err)
+		return err
 	}
-	return c.SetConfigPath(tlsPoliciesPath+"/", data)
+	return c.SetConfigPath(tlsPoliciesPath+"/", encoded)
 }
 
 func (c *Client) EnsureAccessLogger() error {

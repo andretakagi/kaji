@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import {
+	downloadLocalRootCertificate,
 	fetchACMEEmail,
 	fetchDNSProvider,
 	fetchGlobalToggles,
@@ -9,6 +10,7 @@ import {
 } from "../api";
 import { useSettingsSection } from "../hooks/useSettingsSection";
 import type { GlobalToggles } from "../types/api";
+import { getErrorMessage } from "../utils/getErrorMessage";
 import Feedback from "./Feedback";
 import { Toggle } from "./Toggle";
 
@@ -23,6 +25,8 @@ export default function HttpsSettingsSection() {
 	const [globalToggles, setGlobalToggles] = useState<GlobalToggles | null>(null);
 	const [dnsTokenTouched, setDnsTokenTouched] = useState(false);
 	const [saveWarning, setSaveWarning] = useState("");
+	const [downloading, setDownloading] = useState(false);
+	const [downloadError, setDownloadError] = useState("");
 	const {
 		values,
 		setValues,
@@ -65,10 +69,6 @@ export default function HttpsSettingsSection() {
 	const handleSave = () => {
 		setSaveWarning("");
 
-		if (values.httpsValue !== "off" && !values.acmeEmail) {
-			setSaveWarning("ACME email is required for HTTPS certificates");
-			return;
-		}
 		if (values.challengeType === "cloudflare" && !dnsTokenTouched && !saved.dnsToken) {
 			setSaveWarning("Cloudflare API token is required for DNS challenges");
 			return;
@@ -131,6 +131,9 @@ export default function HttpsSettingsSection() {
 					maxLength={254}
 					disabled={saving}
 				/>
+				<span className="field-hint">
+					Optional contact email for ACME. Internal CA does not use ACME email or DNS challenges.
+				</span>
 			</div>
 
 			<div className="settings-field settings-field-spaced">
@@ -188,6 +191,41 @@ export default function HttpsSettingsSection() {
 				</button>
 			)}
 			<Feedback msg={feedback.msg} type={feedback.type} />
+			<div className="settings-field settings-field-spaced">
+				<h4>Internal CA</h4>
+				<p className="field-hint">
+					Choose Internal CA on a domain or subdomain. Devices and browsers must trust this
+					server&apos;s root certificate to avoid certificate warnings.
+				</p>
+				{values.httpsValue === "off" && (
+					<p className="field-warning">
+						Auto HTTPS is off. Selecting Internal CA does not enable HTTPS.
+					</p>
+				)}
+				<button
+					type="button"
+					className="btn btn-secondary"
+					disabled={downloading || saving}
+					onClick={async () => {
+						setDownloading(true);
+						setDownloadError("");
+						try {
+							await downloadLocalRootCertificate();
+						} catch (err) {
+							setDownloadError(getErrorMessage(err, "Could not download root certificate"));
+						} finally {
+							setDownloading(false);
+						}
+					}}
+				>
+					{downloading ? "Downloading..." : "Download root certificate"}
+				</button>
+				{downloadError && (
+					<p className="inline-error" role="alert">
+						{downloadError}
+					</p>
+				)}
+			</div>
 		</section>
 	);
 }

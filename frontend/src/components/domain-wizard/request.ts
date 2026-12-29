@@ -36,10 +36,12 @@ function buildPath(p: WizardPath): CreatePathRequest {
 
 export function buildCreateRequest(data: WizardData): CreateDomainFullRequest {
 	return {
+		certificate_source: data.certificateSource,
 		name: data.name.trim(),
 		toggles: data.toggles,
 		rule: buildRule(data.rootRule.handlerType, data.rootRule.handlerConfig, data.rootRule.rewrite),
 		subdomains: data.subdomains.map<CreateSubdomainRequest>((s) => ({
+			certificate_source: s.certificateSource,
 			name: s.prefix,
 			rule: buildRule(s.rule.handlerType, s.rule.handlerConfig, s.rule.rewrite),
 			toggles: s.toggles,

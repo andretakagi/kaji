@@ -2,6 +2,22 @@ package export
 
 import "testing"
 
+func TestMigrateCertificateSources(t *testing.T) {
+	sub := map[string]any{"name": "old"}
+	explicit := map[string]any{"name": "private", "certificate_source": "internal"}
+	domain := map[string]any{"name": "example.test", "subdomains": []any{sub, explicit}}
+	config := map[string]any{"domains": []any{domain}}
+	if changes := migrateCertificateSources(config); len(changes) != 2 {
+		t.Fatalf("changes: %v", changes)
+	}
+	if domain["certificate_source"] != "automatic" || sub["certificate_source"] != "automatic" || explicit["certificate_source"] != "internal" {
+		t.Fatalf("incorrect defaults: %v", config)
+	}
+	if changes := migrateCertificateSources(config); len(changes) != 0 {
+		t.Fatalf("migration is not idempotent: %v", changes)
+	}
+}
+
 func TestMigrateV180_ErrorPages(t *testing.T) {
 	config := map[string]any{
 		"domains": []any{

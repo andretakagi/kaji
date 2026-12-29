@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { deepEqual } from "../deepEqual";
 import { useDomain } from "../hooks/useDomain";
 import type {
 	CreatePathRequest,
@@ -103,6 +104,7 @@ export default function DomainCard({
 				<SectionHeader title="Domain" />
 				<RuleCard
 					kind="domain"
+					certificateSource={domain.certificate_source}
 					hostLabel={domain.name}
 					rule={domain.rule}
 					toggles={domain.toggles}
@@ -115,12 +117,22 @@ export default function DomainCard({
 					onToggleRuleEnabled={(en) => handleToggleDomainRule(en)}
 					enableRuleLabel={`Enable ${domain.name} rule`}
 					disableRuleLabel={`Disable ${domain.name} rule`}
-					onSave={async ({ rule, toggles }) => {
+					onSave={async ({ rule, toggles, certificateSource }) => {
 						const togglesChanged =
 							JSON.stringify(toggles) !== JSON.stringify(normalizeToggles(domain.toggles));
-						const ruleChanged = JSON.stringify(rule) !== JSON.stringify(normalizeRule(domain.rule));
-						if (togglesChanged) {
-							const ok = await handleUpdateDomain({ name: domain.name, toggles });
+						const ruleChanged = !deepEqual(
+							{ ...rule, enabled: domain.rule.enabled },
+							normalizeRule(domain.rule),
+						);
+						if (
+							togglesChanged ||
+							certificateSource !== (domain.certificate_source ?? "automatic")
+						) {
+							const ok = await handleUpdateDomain({
+								name: domain.name,
+								toggles,
+								certificate_source: certificateSource,
+							});
 							if (!ok) throw new Error("Failed to update domain");
 						}
 						if (ruleChanged) {
@@ -143,6 +155,7 @@ export default function DomainCard({
 								<RuleCard
 									key={sub.id}
 									kind="subdomain"
+									certificateSource={sub.certificate_source}
 									hostLabel={fullHost}
 									rule={sub.rule}
 									toggles={sub.toggles}
@@ -152,13 +165,19 @@ export default function DomainCard({
 									ariaLabel={`${fullHost} subdomain`}
 									idPrefix={`subdomain-${sub.id}`}
 									domainName={fullHost}
-									onSave={async ({ rule, toggles }) => {
+									onSave={async ({ rule, toggles, certificateSource }) => {
 										const togglesChanged =
 											JSON.stringify(toggles) !== JSON.stringify(normalizeToggles(sub.toggles));
-										const ruleChanged =
-											JSON.stringify(rule) !== JSON.stringify(normalizeRule(sub.rule));
-										if (togglesChanged) {
+										const ruleChanged = !deepEqual(
+											{ ...rule, enabled: sub.rule.enabled },
+											normalizeRule(sub.rule),
+										);
+										if (
+											togglesChanged ||
+											certificateSource !== (sub.certificate_source ?? "automatic")
+										) {
 											const ok = await handleUpdateSubdomain(sub.id, {
+												certificate_source: certificateSource,
 												name: sub.name,
 												toggles,
 											});
@@ -181,6 +200,7 @@ export default function DomainCard({
 				)}
 				{addingSubdomain ? (
 					<SubdomainForm
+						certificateSource={domain.certificate_source ?? "automatic"}
 						onSubmit={async (req) => {
 							const ok = await handleCreateSubdomain(req);
 							if (!ok) throw new Error("Failed to create subdomain");

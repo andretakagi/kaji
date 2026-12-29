@@ -197,6 +197,10 @@ function SubdomainReviewItem({ sub, domainName }: { sub: WizardSubdomain; domain
 					/>
 				)}
 				<TogglesList toggles={sub.toggles} />
+				<DetailRow
+					label="Certificate source"
+					value={sub.certificateSource === "internal" ? "Internal CA" : "Automatic"}
+				/>
 				{sub.paths.length > 0 && (
 					<DetailRow
 						label="Paths"
@@ -260,6 +264,10 @@ export default function WizardReview({ data, onEditStep }: Props) {
 							/>
 						)}
 						<TogglesList toggles={data.toggles} />
+						<DetailRow
+							label="Certificate source"
+							value={data.certificateSource === "internal" ? "Internal CA" : "Automatic"}
+						/>
 					</div>
 				</div>
 			</div>
