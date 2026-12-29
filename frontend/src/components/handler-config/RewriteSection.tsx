@@ -8,6 +8,7 @@ import type {
 	RewritePathMode,
 } from "../../types/domain";
 import { defaultRewriteConfig } from "../../types/domain";
+import { PathPrefixControl } from "../PathPrefixControl";
 import { Toggle } from "../Toggle";
 import { ToggleItem } from "../ToggleGrid";
 
@@ -47,49 +48,66 @@ export function RewriteSection({
 	value,
 	onChange,
 	disabled,
+	prefix,
 }: {
 	value: RewriteConfig | null | undefined;
 	onChange: (value: RewriteConfig | null) => void;
 	disabled?: boolean;
+	prefix?: string;
 }) {
 	const idPrefix = useId();
 	const enabled = !!value;
 
 	return (
-		<div className={cn("toggle-group", enabled && "toggle-group-open")}>
-			<ToggleItem
-				label="URI Rewrite"
-				description="Change the request path or query before the handler runs"
-				checked={enabled}
-				onChange={(v) => onChange(v ? { ...defaultRewriteConfig } : null)}
-				disabled={disabled}
-			/>
-			{value && (
-				<div className={cn("toggle-detail", disabled && "toggle-detail-disabled")}>
-					<span className="toggle-detail-heading">Path</span>
-					<Toggle<RewritePathMode>
-						options={pathModeOptions}
-						value={value.path_mode}
-						onChange={(path_mode) => onChange({ ...value, path_mode })}
-						disabled={disabled}
-						aria-label="Path rewrite"
-					/>
-					<PathModeFields
-						value={value}
-						onChange={onChange}
-						disabled={disabled}
-						idPrefix={idPrefix}
-					/>
-
-					<span className="toggle-detail-heading rewrite-query-heading">Query</span>
-					<QueryOperations
-						ops={value.query}
-						onChange={(query) => onChange({ ...value, query })}
-						disabled={disabled}
-					/>
-				</div>
+		<>
+			{prefix && (
+				<PathPrefixControl
+					prefix={prefix}
+					value={value}
+					onChange={onChange}
+					rewriteId={idPrefix}
+					disabled={disabled}
+				/>
 			)}
-		</div>
+			<div
+				id={idPrefix}
+				tabIndex={-1}
+				className={cn("toggle-group", enabled && "toggle-group-open")}
+			>
+				<ToggleItem
+					label="URI Rewrite"
+					description="Change the request path or query before the handler runs"
+					checked={enabled}
+					onChange={(v) => onChange(v ? { ...defaultRewriteConfig } : null)}
+					disabled={disabled}
+				/>
+				{value && (
+					<div className={cn("toggle-detail", disabled && "toggle-detail-disabled")}>
+						<span className="toggle-detail-heading">Path</span>
+						<Toggle<RewritePathMode>
+							options={pathModeOptions}
+							value={value.path_mode}
+							onChange={(path_mode) => onChange({ ...value, path_mode })}
+							disabled={disabled}
+							aria-label="Path rewrite"
+						/>
+						<PathModeFields
+							value={value}
+							onChange={onChange}
+							disabled={disabled}
+							idPrefix={idPrefix}
+						/>
+
+						<span className="toggle-detail-heading rewrite-query-heading">Query</span>
+						<QueryOperations
+							ops={value.query}
+							onChange={(query) => onChange({ ...value, query })}
+							disabled={disabled}
+						/>
+					</div>
+				)}
+			</div>
+		</>
 	);
 }
 

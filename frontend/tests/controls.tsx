@@ -2,7 +2,55 @@ import { useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ConfirmActionButton } from "../src/components/ConfirmActionButton";
 import { ConfirmDeleteButton } from "../src/components/ConfirmDeleteButton";
+import RuleCard, { type RuleCardSavePayload } from "../src/components/RuleCard";
 import { usePolledData } from "../src/hooks/usePolledData";
+import { defaultDomainToggles, defaultFileServerConfig, type Rule } from "../src/types/domain";
+
+function PrefixCard() {
+	const [holdSave, setHoldSave] = useState(false);
+	const finishSave = useRef<(() => void) | null>(null);
+	const [saved, setSaved] = useState<RuleCardSavePayload>({
+		rule: {
+			handler_type: "file_server",
+			handler_config: { ...defaultFileServerConfig, root: "/srv/site" },
+			advanced_headers: false,
+			rewrite: null,
+		},
+		toggles: defaultDomainToggles,
+		pathMatch: "prefix",
+		matchValue: "/app/*",
+	});
+	const rule: Rule = { ...saved.rule, enabled: true };
+	return (
+		<section aria-label="Prefix card">
+			<label>
+				<input type="checkbox" checked={holdSave} onChange={(e) => setHoldSave(e.target.checked)} />
+				Hold save
+			</label>
+			<button type="button" onClick={() => finishSave.current?.()}>
+				Finish save
+			</button>
+			<RuleCard
+				kind="path"
+				hostLabel="sub.example.test/app/*"
+				rule={rule}
+				toggles={saved.toggles}
+				pathMatch={saved.pathMatch}
+				matchValue={saved.matchValue}
+				saving={false}
+				idPrefix="prefix-card"
+				onSave={async (value) => {
+					if (holdSave)
+						await new Promise<void>((resolve) => {
+							finishSave.current = resolve;
+						});
+					setSaved(value);
+				}}
+			/>
+			<output aria-label="Saved path">{JSON.stringify(saved)}</output>
+		</section>
+	);
+}
 
 interface Read {
 	id: number;
@@ -93,4 +141,6 @@ function Controls() {
 }
 
 const root = document.getElementById("root");
-if (root) createRoot(root).render(<Controls />);
+if (root) {
+	createRoot(root).render(location.hash === "#prefix" ? <PrefixCard /> : <Controls />);
+}

@@ -18,6 +18,8 @@ interface Props {
 	allowNone: boolean;
 	onChange: (next: Rule) => void;
 	idPrefix: string;
+	prefix?: string;
+	disabled?: boolean;
 }
 
 function defaultConfigFor(type: RuleHandlerType): HandlerConfigValue {
@@ -37,7 +39,14 @@ function defaultConfigFor(type: RuleHandlerType): HandlerConfigValue {
 	}
 }
 
-export default function RuleEditor({ value, allowNone, onChange, idPrefix }: Props) {
+export default function RuleEditor({
+	value,
+	allowNone,
+	onChange,
+	idPrefix,
+	prefix,
+	disabled,
+}: Props) {
 	const setHandler = (handler_type: RuleHandlerType) => {
 		onChange({ ...value, handler_type, handler_config: defaultConfigFor(handler_type) });
 	};
@@ -53,6 +62,7 @@ export default function RuleEditor({ value, allowNone, onChange, idPrefix }: Pro
 					options={allowNone ? handlerOptionsWithNone : handlerOptions}
 					value={value.handler_type}
 					onChange={setHandler}
+					disabled={disabled}
 				/>
 			</div>
 			{value.handler_type !== "none" && (
@@ -60,10 +70,13 @@ export default function RuleEditor({ value, allowNone, onChange, idPrefix }: Pro
 					type={value.handler_type}
 					config={value.handler_config}
 					onChange={setConfig}
+					disabled={disabled}
 				/>
 			)}
 			{rewriteSupported(value.handler_type) && (
 				<RewriteSection
+					prefix={prefix}
+					disabled={disabled}
 					value={value.rewrite}
 					onChange={(rewrite) => onChange({ ...value, rewrite })}
 				/>
