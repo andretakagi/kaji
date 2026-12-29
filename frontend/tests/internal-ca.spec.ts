@@ -1,6 +1,54 @@
 import type { CreateDomainFullRequest, Domain } from "../src/types/domain";
 import { validateDomain } from "../src/validate";
-import { domain, expect, test } from "./fixtures";
+import { domain, expect, openStaticReview, test } from "./fixtures";
+
+test("root download remains available when HTTPS settings fail to load", async ({ page }) => {
+	let failing = true;
+	await page.route("**/api/settings/acme-email", (route) =>
+		failing
+			? route.fulfill({ status: 502, json: { error: "Could not read ACME settings" } })
+			: route.fallback(),
+	);
+	await page.goto("/");
+	await page.getByRole("button", { name: "Settings", exact: true }).first().click();
+	await expect(
+		page.getByRole("button", { name: "Download root certificate", exact: true }),
+	).toBeEnabled();
+	await expect(page.getByRole("alert")).toContainText("Could not read ACME settings");
+	failing = false;
+	await page.getByRole("button", { name: "Retry HTTPS settings", exact: true }).click();
+	await expect(page.getByLabel("Auto HTTPS", { exact: true })).toBeVisible();
+	await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("wizard locks certificate choices while creation is pending", async ({ page }) => {
+	let release: () => void = () => {};
+	const pending = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	await page.route("**/api/domains/full", async (route) => {
+		await pending;
+		return route.fulfill({ status: 500, json: { error: "Try again" } });
+	});
+	await page.goto("/");
+	await openStaticReview(page);
+	await page.getByRole("button", { name: "Create Domain", exact: true }).click();
+	try {
+		await expect(
+			page.getByRole("button", { name: "2 Root Domain Rule", exact: true }),
+		).toBeDisabled();
+		for (const edit of await page
+			.locator(".wizard-review")
+			.getByRole("button", { name: "Edit", exact: true })
+			.all()) {
+			await expect(edit).toBeDisabled();
+		}
+	} finally {
+		release();
+	}
+	await expect(page.getByText("Try again", { exact: true })).toBeVisible();
+	await expect(page.getByRole("button", { name: "2 Root Domain Rule", exact: true })).toBeEnabled();
+});
 
 test("certificate sources are validated at the API boundary", () => {
 	expect(validateDomain(domain)).toEqual(domain);

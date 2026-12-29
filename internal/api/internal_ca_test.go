@@ -172,3 +172,17 @@ func TestInternalCAEmailOptional(t *testing.T) {
 	caRequest(t, th, http.MethodPut, "/api/settings/acme-email", `{"email":""}`, http.StatusOK)
 	caRequest(t, th, http.MethodPut, "/api/settings/acme-email", `{"email":"invalid"}`, http.StatusBadRequest)
 }
+
+func TestCustomInternalIssuerExport(t *testing.T) {
+	th := newTestHarness(t)
+	mustCreateDomain(t, th, internalHostRequest)
+	cc := caddy.NewClient(func() string { return th.caddySrv.URL })
+	if err := cc.PatchConfigPath("apps/tls/automation/policies", json.RawMessage(`[{"subjects":["home.test"],"issuers":[{"module":"internal","lifetime":"1h"}]}]`)); err != nil {
+		t.Fatal(err)
+	}
+	rec := caRequest(t, th, http.MethodGet, "/api/export/caddyfile", "", http.StatusUnprocessableEntity)
+	if !strings.Contains(rec.Body.String(), "use a full backup instead") {
+		t.Fatalf("missing actionable export error: %s", rec.Body.String())
+	}
+	caRequest(t, th, http.MethodGet, "/api/export/full", "", http.StatusOK)
+}

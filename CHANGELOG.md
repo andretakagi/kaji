@@ -31,6 +31,10 @@ All notable changes to Kaji are documented in this file.
 - Log category toggles on the Default Log card (previously "Caddy System Log"), controlling which Caddy log categories are written.
 
 ### Fixed
+- Full backups preserve custom internal issuer settings even when Caddyfile export cannot represent them.
+- Internal CA policies preserve imported exact-host settings when adding wildcard hosts and avoid duplicate policies for shared hostnames.
+- HTTPS settings show load errors and offer retry while keeping the root certificate download available.
+- Domain creation locks navigation and review edits while the request is pending.
 - Changing ACME email or DNS challenge settings preserves other issuer settings and internal CA policies.
 - Wizard review labels and badges wrap on narrow phone screens.
 - Caddyfile export writes one site block per domain or subdomain. Path rules export as matched `handle` blocks in the order Caddy applies them, instead of separate site blocks that lost their paths and that Caddy rejects as duplicates. Log skip rules no longer export as empty reverse proxies.

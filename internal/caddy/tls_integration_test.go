@@ -198,4 +198,22 @@ func TestInternalCALive(t *testing.T) {
 		t.Fatalf("restart changed the CA identity: %v", err)
 	}
 	verify("service.test")
+	imported := json.RawMessage(`[{"subjects":["service.test"],"issuers":[{"module":"internal","lifetime":"1h"}]}]`)
+	if err := cc.PatchConfigPath(tlsPoliciesPath, imported); err != nil {
+		t.Fatal(err)
+	}
+	wildcard := internalDomain()
+	wildcard.ID, wildcard.Name = "dom_wildcard", "*.test"
+	if _, err := SyncDomains(cc, []SyncDomain{wildcard, domain}, nil, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	withWildcard, err := cc.GetConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy, found, err := hostAutomationPolicy(withWildcard, "service.test")
+	if err != nil || !found || len(policy.Subjects) != 1 || policy.Subjects[0] != "service.test" || len(policy.Issuers) != 1 || !jsonEqual(policy.Issuers[0], json.RawMessage(`{"module":"internal","lifetime":"1h"}`)) {
+		t.Fatalf("wildcard changed imported exact policy: %+v %v", policy, err)
+	}
+	verify("service.test")
 }

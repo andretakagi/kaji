@@ -5,6 +5,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -12,6 +13,8 @@ import (
 )
 
 type CertificateSource string
+
+var ErrUnsupportedCaddyfile = errors.New("configuration cannot be represented as a Caddyfile")
 
 type TLSPolicyConflict struct {
 	Message string
@@ -142,11 +145,11 @@ func internalTLSDirective(raw json.RawMessage, host string) (string, error) {
 			continue
 		}
 		if !localIssuer(policy) {
-			return "", fmt.Errorf("cannot export custom internal issuer for %s as a Caddyfile; use the Caddy JSON configuration", host)
+			return "", fmt.Errorf("%w: custom internal issuer for %s; use a full backup instead", ErrUnsupportedCaddyfile, host)
 		}
 		for field := range issuer {
 			if field != "module" && field != "ca" {
-				return "", fmt.Errorf("cannot export internal issuer setting %s for %s as a Caddyfile", field, host)
+				return "", fmt.Errorf("%w: internal issuer setting %s for %s; use a full backup instead", ErrUnsupportedCaddyfile, field, host)
 			}
 		}
 		return "\ttls internal\n", nil
@@ -185,8 +188,9 @@ func reconcileTLSPolicies(previous []json.RawMessage, domains []SyncDomain, rout
 		}
 	}
 	managed := []json.RawMessage{}
+	managedHosts := make(map[string]bool)
 	add := func(id, host string, source CertificateSource) error {
-		if source.Normalized() != CertificateInternal || !active[host] {
+		if source.Normalized() != CertificateInternal || !active[host] || managedHosts[strings.ToLower(host)] {
 			return nil
 		}
 		reuse := false
@@ -215,6 +219,7 @@ func reconcileTLSPolicies(previous []json.RawMessage, domains []SyncDomain, rout
 			return err
 		}
 		managed = append(managed, data)
+		managedHosts[strings.ToLower(host)] = true
 		return nil
 	}
 	for _, d := range domains {
@@ -232,7 +237,40 @@ func reconcileTLSPolicies(previous []json.RawMessage, domains []SyncDomain, rout
 			}
 		}
 	}
-	return append(managed, retained...), nil
+	return insertTLSPolicies(retained, managed)
+}
+
+// Keep imported policies in order, inserting new policies before broader matches.
+func insertTLSPolicies(policies, additions []json.RawMessage) ([]json.RawMessage, error) {
+	for _, data := range additions {
+		var added automationPolicy
+		if err := json.Unmarshal(data, &added); err != nil {
+			return nil, err
+		}
+		position := len(policies)
+		for i, raw := range policies {
+			var existing automationPolicy
+			if err := json.Unmarshal(raw, &existing); err != nil {
+				return nil, err
+			}
+			broader := len(existing.Subjects) == 0
+			for _, pattern := range existing.Subjects {
+				for _, subject := range added.Subjects {
+					broader = broader || subjectMatches(pattern, subject)
+				}
+			}
+			if broader {
+				position = i
+				break
+			}
+		}
+		next := make([]json.RawMessage, 0, len(policies)+1)
+		next = append(next, policies[:position]...)
+		next = append(next, data)
+		next = append(next, policies[position:]...)
+		policies = next
+	}
+	return policies, nil
 }
 
 func (c *Client) prepareTLS(previous json.RawMessage, domains []SyncDomain, routes map[string]json.RawMessage) (func() error, error) {
@@ -299,7 +337,7 @@ func stageTLSPolicies(previous, next []json.RawMessage) ([]json.RawMessage, erro
 	if len(retiring) == 0 {
 		return next, nil
 	}
-	return append(retiring, next...), nil
+	return insertTLSPolicies(next, retiring)
 }
 
 func (c *Client) writeTLSPolicies(previous, next []json.RawMessage) error {
@@ -347,7 +385,7 @@ func (c *Client) LocalRootCertificate() ([]byte, error) {
 			return nil, fmt.Errorf("invalid local CA certificate chain")
 		}
 		block, rest := pem.Decode(data)
-		if block == nil || block.Type != "CERTIFICATE" {
+		if block == nil || block.Type != "CERTIFICATE" || bytes.Count(data[:len(data)-len(rest)], []byte("-----BEGIN ")) != 1 {
 			return nil, fmt.Errorf("invalid local CA certificate chain")
 		}
 		cert, err := x509.ParseCertificate(block.Bytes)

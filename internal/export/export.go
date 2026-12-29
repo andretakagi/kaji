@@ -3,6 +3,7 @@ package export
 import (
 	"archive/zip"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"time"
@@ -41,10 +42,14 @@ func BuildZIP(w io.Writer, cc *caddy.Client, store *config.ConfigStore, ss *snap
 
 	cfg := store.Get()
 	caddyfileContent, err := caddy.GenerateCaddyfile(caddyConfig, cfg.LogFile, ToSyncSkipRules(cfg.LogSkipRules), &cfg.ForwardAuth)
-	if err != nil {
+	if errors.Is(err, caddy.ErrUnsupportedCaddyfile) {
+		notice := "Caddyfile export was omitted: " + err.Error() + ".\nThe original configuration is preserved in caddy.json. Import this full backup to restore it.\n"
+		if err := writeRaw(zw, "kaji-export/Caddyfile-unavailable.txt", []byte(notice)); err != nil {
+			return err
+		}
+	} else if err != nil {
 		return fmt.Errorf("generating caddyfile: %w", err)
-	}
-	if err := writeRaw(zw, "kaji-export/Caddyfile", []byte(caddyfileContent)); err != nil {
+	} else if err := writeRaw(zw, "kaji-export/Caddyfile", []byte(caddyfileContent)); err != nil {
 		return err
 	}
 

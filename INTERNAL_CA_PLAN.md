@@ -118,15 +118,16 @@ The retrieved documentation is current, not a verified 2.11.9 snapshot. Compatib
 
 - ACME email and DNS edits preserve raw issuer fields and share the sync lock with hostname policy updates. Policy conflicts return an actionable HTTP 409 response.
 - Certificate source is stored independently on domains and subdomains. The existing 1.8.0 migration seeds omitted values. Application versions were not changed.
-- Caddy configuration persists as JSON, retaining managed policy IDs. Caddyfile export emits `tls internal`; unsupported custom internal issuer options fail export instead of being discarded.
+- Caddy configuration persists as JSON, retaining managed policy IDs. Caddyfile export emits `tls internal`; unsupported custom internal issuer options return an actionable error. Full ZIP backups retain the original JSON and include an explanatory notice in place of the Caddyfile.
 - Certificate-only edits avoid a separate rule save. Wizard review titles and badges wrap on phones.
 - The root download returns a parsed public root certificate only. No trust store installation or CA private storage export was added.
+- Review fixes preserve imported exact-host policy precedence over managed wildcards, deduplicate shared hostnames, and reject malformed certificate blocks. HTTPS settings can retry failed loads without hiding root download. Wizard navigation and review edits stay locked during submission.
 
 ## Validation
 
 - Focused Go tests cover creation defaults, omitted updates, invalid sources, independent subdomains, saved config reload, policy conflict rollback, setup and Settings backup restore, snapshot restore, and download authentication/errors.
 - TLS tests cover policy lifecycle, imported policy compatibility, unknown issuer field preservation, bounded certificate parsing, and Caddyfile output.
-- The optional `TestInternalCALive` test uses isolated storage and disables trust installation. It verifies HTTPS with the downloaded root, repeated sync, rename, disable/re-enable, Automatic selection, deletion, restore, and process restart.
+- The optional `TestInternalCALive` test uses isolated storage and disables trust installation. It verifies HTTPS with the downloaded root, repeated sync, rename, disable/re-enable, Automatic selection, deletion, restore, process restart, and imported exact-host policy precedence over a managed wildcard.
 - Caddy 2.11.9 passed that integration test with the Go race detector and an OS policy blocking outbound connections except loopback. A separate external TCP connection was rejected with `Operation not permitted`. Concurrent ACME settings and hostname sync retained both changes.
-- Frontend Biome, type checking, all 34 browser tests, and the production build passed. Feature tests cover both themes at 320 px, source validation, independent subdomain choices, failed edits and reload, explicit root download/retry, and HTTPS saving without an ACME email.
+- Frontend Biome, type checking, all 36 browser tests, and the production build passed. Feature tests cover both themes at 320 px, source validation, independent subdomain choices, failed edits and reload, explicit root download/retry, failed HTTPS settings loads, pending wizard submission, and HTTPS saving without an ACME email.
 - Go formatting, `go vet ./...`, `go test ./...`, and `go test -race ./...` passed. Failure tests cover staging, route updates, and final policy removal. Both new config fields have defaults in the existing 1.8.0 migration.

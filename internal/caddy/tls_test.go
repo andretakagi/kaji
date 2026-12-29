@@ -14,6 +14,7 @@ import (
 	"math/big"
 	"net/http"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -109,10 +110,42 @@ func TestTLSPolicyImports(t *testing.T) {
 			if (err != nil) != tc.conflict {
 				t.Fatalf("conflict = %v: %v", tc.conflict, err)
 			}
-			if !tc.conflict && (len(next) != tc.count || !bytes.Equal(next[len(next)-1], p)) {
+			if !tc.conflict && (len(next) != tc.count || !slices.ContainsFunc(next, func(raw json.RawMessage) bool { return bytes.Equal(raw, p) })) {
 				t.Fatalf("changed imported policy: %s", next)
 			}
 		})
+	}
+}
+
+func TestTLSPolicySpecificity(t *testing.T) {
+	exact := json.RawMessage(`{"subjects":["home.test"],"issuers":[{"module":"internal","lifetime":"1h"}]}`)
+	wildcard := internalDomain()
+	wildcard.Name = "*.test"
+	routes, err := BuildDesiredState([]SyncDomain{wildcard}, nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	policies, err := reconcileTLSPolicies([]json.RawMessage{exact}, []SyncDomain{wildcard}, routes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(policies) != 2 || !bytes.Equal(policies[0], exact) {
+		t.Fatalf("managed wildcard shadows imported exact policy: %s", policies)
+	}
+}
+
+func TestTLSPolicySharedHostname(t *testing.T) {
+	first := internalDomain()
+	second := first
+	second.ID = "dom_other"
+	domains := []SyncDomain{first, second}
+	routes, err := BuildDesiredState(domains, nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	policies, err := reconcileTLSPolicies(nil, domains, routes)
+	if err != nil || len(policies) != 1 {
+		t.Fatalf("duplicate policies for one hostname: %s %v", policies, err)
 	}
 }
 
@@ -123,7 +156,7 @@ func TestTLSRetiresPoliciesAfterRoutes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(staged) != 2 || !strings.Contains(string(staged[0]), "old.test") || !bytes.Equal(staged[1], next[0]) {
+	if len(staged) != 2 || !strings.Contains(string(staged[1]), "old.test") || !bytes.Equal(staged[0], next[0]) {
 		t.Fatalf("old host lost its internal issuer during rename: %s", staged)
 	}
 	staged, err = stageTLSPolicies(previous, nil)
@@ -276,6 +309,7 @@ func TestLocalRootCertificate(t *testing.T) {
 		{"root last", append(append([]byte{}, child...), root...), false},
 		{"no root", child, true}, {"bad PEM", []byte("invalid"), true},
 		{"garbage before root", append([]byte("invalid\n"), root...), true},
+		{"malformed block before root", append([]byte("-----BEGIN CERTIFICATE-----\ninvalid\n-----END CERTIFICATE-----\n"), root...), true},
 		{"oversized", bytes.Repeat([]byte("x"), 65537), true},
 		{"multiple roots", append(append([]byte{}, root...), root...), true},
 	} {

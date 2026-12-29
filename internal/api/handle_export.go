@@ -67,6 +67,10 @@ func handleExportCaddyfile(cc *caddy.Client, store *config.ConfigStore) http.Han
 		content, err := caddy.GenerateCaddyfile(raw, cfg.LogFile, export.ToSyncSkipRules(cfg.LogSkipRules), &cfg.ForwardAuth)
 		if err != nil {
 			log.Printf("handleExportCaddyfile: %v", err)
+			if errors.Is(err, caddy.ErrUnsupportedCaddyfile) {
+				writeError(w, err.Error(), http.StatusUnprocessableEntity)
+				return
+			}
 			writeError(w, "failed to generate Caddyfile", http.StatusInternalServerError)
 			return
 		}

@@ -124,6 +124,10 @@ volume mounted at `/data`. Restoring only the Kaji backup onto fresh Caddy stora
 creates a new CA, whose root must be trusted again. Keep the separate storage backup
 private because it contains CA private material.
 
+Custom internal issuer options are preserved in full ZIP backups. If those options
+cannot be exported as a Caddyfile, the ZIP includes an explanatory notice instead
+of a Caddyfile. Restore the full ZIP to retain the original JSON configuration.
+
 ## Development
 
 ```bash
