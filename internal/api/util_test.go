@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -14,6 +16,33 @@ import (
 	"github.com/andretakagi/kaji/internal/caddy"
 	"github.com/andretakagi/kaji/internal/config"
 )
+
+func TestFlushCaddyConfigSavesPendingChanges(t *testing.T) {
+	raw := `{"apps":{"http":{"servers":{"srv0":{"routes":[]}}}}}`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, raw)
+	}))
+	defer server.Close()
+	cfg := config.DefaultConfig()
+	cfg.CaddyConfigPath = filepath.Join(t.TempDir(), "caddy.json")
+	store := config.NewStore(cfg)
+	cc := caddy.NewClient(func() string { return server.URL })
+	persistCaddyConfig(cc, store)
+	FlushCaddyConfig(cc, store)
+	got, err := os.ReadFile(cfg.CaddyConfigPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != raw {
+		t.Fatalf("persisted config = %s, want %s", got, raw)
+	}
+	persistMu.Lock()
+	defer persistMu.Unlock()
+	if persistTimer != nil {
+		t.Fatal("shutdown left a persistence timer pending")
+	}
+}
 
 func TestParseIntParam(t *testing.T) {
 	tests := []struct {
